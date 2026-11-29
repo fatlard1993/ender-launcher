@@ -998,6 +998,10 @@ describe('an index whose data moved', () => {
 	});
 
 	test('moves back when the manifest stops naming another address', async () => {
+		manifest = manifestNaming(`${cdn}/`);
+		await run({ published });
+		expect(await remembered()).toEqual({ [published]: cdn });
+
 		manifest = manifestNaming(undefined);
 
 		expect(await run({ published })).toEqual({ base: published, bad: 'from index.example' });
