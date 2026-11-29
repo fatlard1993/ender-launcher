@@ -6,6 +6,7 @@ import { fetchJson, fetchWithRetry } from '../download';
 import * as instances from '../instance';
 import { ENDER_PACK } from '../instance/enderPack';
 import { identifyMods } from '../instance/import';
+import { CURSEFORGE_INSTANCE } from '../instance/curseforgeInstance';
 import { detectPack, readPack, updateOverrides } from '../instance/pack';
 import { placeServers } from '../instance/servers';
 import { LOADER_SERVICES } from '../meta/resolve';
@@ -65,13 +66,13 @@ const repositoryPack = async repository => {
 		`${repository.replace('/', '-')}.zip`,
 	);
 
-	if (['ender', 'packwiz'].includes(await detectPack(head).catch(() => undefined))) return head;
+	if (FOLLOWED.has(await detectPack(head).catch(() => undefined))) return head;
 
 	const asset = await newestAsset(repository, '.mrpack', (await readConfig()).githubToken);
 
 	if (asset === undefined) {
 		throw new Error(
-			`${repository} has no ${ENDER_PACK} or pack.toml at its root, and none of its releases carries a .mrpack`,
+			`${repository} has no ${ENDER_PACK}, pack.toml or ${CURSEFORGE_INSTANCE} at its root, and none of its releases carries a .mrpack`,
 		);
 	}
 
@@ -211,7 +212,7 @@ export const resolveSpecs = async (specs, config) => {
 };
 
 /** The kinds of pack an instance follows on update: those that name what they choose and are read again by link. */
-export const FOLLOWED = new Set(['ender', 'packwiz']);
+export const FOLLOWED = new Set(['ender', 'packwiz', 'curseforge-instance']);
 
 /** The newest loader of a type for a game version, or undefined for one ender keeps no service for. */
 const newestLoader = async (type, minecraft) => LOADER_SERVICES[type]?.latestLoader(minecraft);
@@ -229,7 +230,7 @@ export const refreshFromPack = async (manifest, config) => {
 
 	if (!FOLLOWED.has(pack.kind)) {
 		throw new Error(
-			`${manifest.pack.source} is no longer a pack ender follows (an ender or packwiz pack), but ${pack.kind}`,
+			`${manifest.pack.source} is no longer a pack ender follows (an ender pack, a packwiz pack or a CurseForge instance), but ${pack.kind}`,
 		);
 	}
 

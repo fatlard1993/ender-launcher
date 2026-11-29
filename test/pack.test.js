@@ -468,6 +468,114 @@ describe('a packwiz pack', () => {
 	});
 });
 
+describe('a CurseForge instance kept as a pack', () => {
+	const addon = (addonID, categoryClassID, fileID, sha1, fileNameOnDisk = `${addonID}.jar`) => ({
+		addonID,
+		name: `Project ${addonID}`,
+		categoryClassID,
+		fileNameOnDisk,
+		installedFile: {
+			id: fileID,
+			projectId: addonID,
+			hashes: [
+				{ type: 1, value: sha1 },
+				{ type: 2, value: 'md5-is-not-read' },
+			],
+		},
+	});
+	const instance = (fields = {}) =>
+		JSON.stringify({
+			name: 'All of Fabric 7 (Dev)',
+			gameVersion: '1.20.1',
+			baseModLoader: { type: 4, forgeVersion: '0.16.0', name: 'fabric-0.16.0-1.20.1' },
+			installedAddons: [
+				addon(790626, 6, 5676012, 'CD9D43AC'),
+				addon(238222, 6, 4712866, 'aaa'),
+				addon(331936, 6, 5000000, 'bbb', 'zoomify.jar.disabled'),
+				addon(457570, 12, 5100000, 'ccc', 'faithful.zip'),
+				addon(511102, 6552, 5200000, 'ddd', 'complementary.zip'),
+				addon(999999, 17, 5300000, 'eee', 'a-world.zip'),
+			],
+			...fields,
+		});
+	const byHash = async hashes =>
+		new Map(hashes.filter(hash => hash === 'aaa').map(hash => [hash, { project: 'u6dRKJwZ', version: 'v1' }]));
+
+	test('becomes its mods, resource and shader packs by CurseForge project and file, Modrinth where it has the same file, and the game files beside it', async () => {
+		const path = await zip('curseforge-instance', async staging => {
+			const root = join(staging, 'All-of-Fabric-7-main');
+
+			await mkdir(join(root, 'config'), { recursive: true });
+			await writeFile(join(root, 'minecraftinstance.json'), instance());
+			await writeFile(join(root, 'config', 'sodium.json'), '{}');
+			await writeFile(join(root, 'README.md'), '# All of Fabric 7');
+			await writeFile(join(root, 'InstanceSync.jar'), 'not a mod');
+		});
+
+		expect(await detectPack(path)).toBe('curseforge-instance');
+
+		const read = await readPack(path, { byHash });
+
+		expect(read.manifest).toEqual({
+			name: 'All of Fabric 7 (Dev)',
+			minecraft: '1.20.1',
+			loader: { type: 'fabric', version: '0.16.0' },
+			mods: [
+				{ source: 'curseforge', id: '790626', version: '5676012', checksum: 'sha1:cd9d43ac' },
+				{ source: 'modrinth', id: 'u6dRKJwZ', version: 'v1' },
+				{ source: 'curseforge', id: '331936', version: '5000000', checksum: 'sha1:bbb', optional: true },
+			],
+			resourcepacks: [{ source: 'curseforge', id: '457570', version: '5100000', checksum: 'sha1:ccc' }],
+			shaderpacks: [{ source: 'curseforge', id: '511102', version: '5200000', checksum: 'sha1:ddd' }],
+		});
+		expect(read.summary).toBe('1 CurseForge file comes from Modrinth instead, the same file by its checksum');
+		expect(await unpackInto(path, read, join(directory, 'curseforge-instance-game'))).toEqual(['config/sodium.json']);
+		expect(read.leftOut).toEqual(['InstanceSync.jar', 'README.md']);
+	});
+
+	test('is read from its file alone, with nothing beside it to lay down', async () => {
+		const path = join(directory, 'alone', 'minecraftinstance.json');
+
+		await mkdir(join(directory, 'alone'), { recursive: true });
+		await writeFile(path, instance());
+
+		expect(await detectPack(path)).toBe('curseforge-instance');
+
+		const read = await readPack(path, { byHash });
+
+		expect(read.manifest.mods).toHaveLength(3);
+		expect(read.overridePrefixes).toEqual([]);
+	});
+
+	test("names its loader by CurseForge's number for it, and is vanilla with none", async () => {
+		const loaderOf = async (baseModLoader, name) => {
+			const path = join(directory, name, 'minecraftinstance.json');
+
+			await mkdir(join(directory, name), { recursive: true });
+			await writeFile(path, instance({ baseModLoader }));
+
+			return (await readPack(path, { byHash })).manifest.loader;
+		};
+
+		expect(await loaderOf({ type: 1, forgeVersion: '47.2.0' }, 'forge')).toEqual({ type: 'forge', version: '47.2.0' });
+		expect(await loaderOf({ type: 5, forgeVersion: '0.26.0' }, 'quilt')).toEqual({ type: 'quilt', version: '0.26.0' });
+		expect(await loaderOf({ type: 6, forgeVersion: '21.1.77' }, 'neoforge')).toEqual({
+			type: 'neoforge',
+			version: '21.1.77',
+		});
+		expect(await loaderOf(undefined, 'vanilla')).toEqual({ type: 'vanilla' });
+	});
+
+	test('is refused when it names no game version', async () => {
+		const path = join(directory, 'versionless', 'minecraftinstance.json');
+
+		await mkdir(join(directory, 'versionless'), { recursive: true });
+		await writeFile(path, instance({ gameVersion: undefined }));
+
+		await expect(readPack(path, { byHash })).rejects.toThrow('minecraftinstance.json names no gameVersion');
+	});
+});
+
 describe('a bare mods archive', () => {
 	test('lays only its jars into mods/, wherever they sat, and nothing beside them', async () => {
 		const path = await zip('jars-only', async staging => {

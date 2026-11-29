@@ -145,7 +145,12 @@ export const providedBy = async (resolutions, cache = join(paths.cache, 'mod-ids
 					const path = resolution.file.localPath ?? join(scratch, basename(resolution.file.filename));
 
 					if (!resolution.file.localPath) {
-						await ensureFile({ url: resolution.file.url, path, checksum: resolution.file.checksum, size: resolution.file.size });
+						await ensureFile({
+							url: resolution.file.url,
+							path,
+							checksum: resolution.file.checksum,
+							size: resolution.file.size,
+						});
 					}
 
 					const ids = [...new Set((await readMods(path).catch(() => [])).map(mod => mod.id).filter(Boolean))];
@@ -407,7 +412,7 @@ export const updateBeforeStart = async (manifest, config, flags) => {
 };
 
 const FOLLOW_USAGE =
-	'ender follow <pack> [--instance name] [--keep]: a gist link or gist:id, gh:owner/repo, an https link, or an ender or packwiz pack file';
+	'ender follow <pack> [--instance name] [--keep]: a gist link or gist:id, gh:owner/repo, an https link, or an ender pack, packwiz pack or CurseForge instance file';
 
 /**
  * An instance set to follow a pack: its own choices give way to the pack's unless kept. Following the pack it already

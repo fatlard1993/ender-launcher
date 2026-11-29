@@ -157,6 +157,7 @@ module.exports = {
 		'microsoft',
 		'minecraft',
 		'minecraftforge',
+		'minecraftinstance',
 		'minecraftservices',
 		'minelp',
 		'mixinextras',

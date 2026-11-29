@@ -193,6 +193,67 @@ describe('updating from a pack', () => {
 		});
 	});
 
+	test('follows a CurseForge instance kept in a repository as it follows a packwiz pack: its mods, its loader version and its files', async () => {
+		const { refreshFromPack } = await import('../src/commands/packSource');
+		const curseforge = async (name, { fabric, mods, options }) => {
+			const staging = join(home, name);
+			const root = join(staging, 'Pack-main');
+
+			await mkdir(join(root, 'config'), { recursive: true });
+			await writeFile(
+				join(root, 'minecraftinstance.json'),
+				JSON.stringify({
+					name: 'Forged',
+					gameVersion: '1.20.1',
+					baseModLoader: { type: 4, forgeVersion: fabric },
+					installedAddons: mods.map(([addonID, fileID]) => ({
+						addonID,
+						categoryClassID: 6,
+						installedFile: { id: fileID, hashes: [] },
+					})),
+				}),
+			);
+			await writeFile(join(root, 'config', 'options.json'), options);
+
+			const archive = join(home, `${name}.zip`);
+
+			await zipped(staging, archive);
+
+			return archive;
+		};
+		const file = join(home, 'forged.zip');
+		const manifest = {
+			name: 'forged',
+			type: 'client',
+			minecraft: '1.20.1',
+			loader: { type: 'fabric', version: '0.15.0' },
+			gameDir: join(home, 'forged-game'),
+			mods: [{ source: 'curseforge', id: '238222', version: '4712866' }],
+			pack: { source: file, mods: ['curseforge:238222'] },
+		};
+
+		await Bun.write(
+			file,
+			Bun.file(
+				await curseforge('forged-1', {
+					fabric: '0.16.0',
+					mods: [
+						[238222, 4712866],
+						[790626, 5676012],
+					],
+					options: 'two',
+				}),
+			),
+		);
+
+		const changes = await refreshFromPack(manifest, {});
+
+		expect(changes.added).toEqual(['curseforge:790626']);
+		expect(changes.moved).toBe('fabric 0.16.0');
+		expect(changes.files.written).toEqual(['config/options.json']);
+		expect(manifest.pack).toMatchObject({ source: file, mods: ['curseforge:238222', 'curseforge:790626'] });
+	});
+
 	test("following a pack gives an instance's own choices way to the pack's, unless kept, and following it again changes nothing", async () => {
 		const { startFollowing } = await import('../src/commands/mods');
 		const own = () => ({

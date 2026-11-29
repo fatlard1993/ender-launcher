@@ -288,7 +288,8 @@ export const commands = {
 		run: modCommands.update,
 	},
 	follow: {
-		summary: 'Have an instance follow an ender or packwiz pack, which every update then reads first',
+		summary:
+			'Have an instance follow an ender pack, a packwiz pack or a CurseForge instance, which every update then reads first',
 		usage: 'ender follow <gist | gh:owner/repo | https link | pack file> [--instance name] [--keep]',
 		flags: {
 			...instanceFlag,

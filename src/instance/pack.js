@@ -6,6 +6,7 @@ import { kindOfPath } from '../mods/assets';
 import { versionsByHash } from '../mods/modrinth';
 import { sayIfNewer } from '../format';
 import { detail, plural, step, warn } from '../out';
+import { CURSEFORGE_INSTANCE, curseforgeInstance } from './curseforgeInstance';
 import { ENDER_PACK, GAME_FILES, PACK_FORMAT, parseEnderPack } from './enderPack';
 import { packwizMetafiles, packwizMod, packwizPack } from './packwiz';
 
@@ -34,12 +35,14 @@ const enderPackIn = entries => atTop(entries, ENDER_PACK);
 
 /** What kind of thing was handed to `import`, decided by looking inside rather than by extension. */
 export const detectPack = async path => {
+	if (basename(path) === CURSEFORGE_INSTANCE) return 'curseforge-instance';
 	if (path.endsWith('.json')) return 'ender';
 
 	const entries = await listEntries(path);
 
 	if (enderPackIn(entries)) return 'ender';
 	if (atTop(entries, 'pack.toml')) return 'packwiz';
+	if (atTop(entries, CURSEFORGE_INSTANCE)) return 'curseforge-instance';
 
 	if (entries.includes(MRPACK_INDEX)) return 'mrpack';
 	if (entries.includes(CURSEFORGE_MANIFEST)) return 'curseforge';
@@ -49,7 +52,8 @@ export const detectPack = async path => {
 };
 
 /** The files a pack is read from, which describe it rather than being carried by it, so are never said left out. */
-const PACK_FILES = /(^|\/)(ender\.pack\.json|pack\.toml|index\.toml|modrinth\.index\.json|manifest\.json)$|\.pw\.toml$/;
+const PACK_FILES =
+	/(^|\/)(ender\.pack\.json|pack\.toml|index\.toml|modrinth\.index\.json|manifest\.json|minecraftinstance\.json)$|\.pw\.toml$/;
 
 const unpackOverrides = async (path, gameDir, prefix, keep, left) => {
 	const written = await extractArchive(path, gameDir, {
@@ -341,9 +345,63 @@ const fromPackwiz = async (path, { name, side = 'client', byHash }) => {
 	};
 };
 
+/**
+ * The CurseForge app's instance file, kept in a repository as a pack: each mod, resource pack and shader pack by its
+ * CurseForge project and file, taken from Modrinth where it has the very same file. One the app has turned off is
+ * offered, off. As for a packwiz pack, the game's own files beside it are its overrides.
+ */
+const fromCurseForgeInstance = async (path, { name, byHash }) => {
+	const alone = basename(path) === CURSEFORGE_INSTANCE;
+	const file = alone ? undefined : atTop(await listEntries(path), CURSEFORGE_INSTANCE);
+	const source = alone ? await Bun.file(path).text() : (await readEntry(path, file)).toString('utf8');
+	const instance = curseforgeInstance(source, { file: basename(path) });
+	const kept = { mods: [], resourcepacks: [], shaderpacks: [] };
+
+	for (const install of instance.installs) {
+		kept[install.kind].push({
+			source: 'curseforge',
+			id: install.project,
+			version: install.file,
+			...(install.sha1 ? { checksum: `sha1:${install.sha1}` } : {}),
+			...(install.optional ? { optional: true } : {}),
+		});
+	}
+
+	const { leftOut } = instance;
+
+	if (leftOut.length > 0) {
+		detail(
+			'curseforge',
+			`${plural(leftOut.length, 'install')} neither a mod nor a resource or shader pack, left out: ${leftOut.slice(0, 5).join(', ')}${leftOut.length > 5 ? `, and ${leftOut.length - 5} more` : ''}`,
+		);
+	}
+
+	let moved = 0;
+
+	for (const entries of Object.values(kept)) moved += await preferModrinth(entries, { byHash });
+
+	return {
+		...(moved > 0
+			? {
+					summary: `${plural(moved, 'CurseForge file')} ${moved === 1 ? 'comes' : 'come'} from Modrinth instead, the same file by its checksum`,
+				}
+			: {}),
+		about: { author: instance.author },
+		manifest: {
+			...Object.fromEntries(Object.entries(kept).filter(([kind, entries]) => kind === 'mods' || entries.length > 0)),
+			name: name ?? instance.name ?? nameFrom(path),
+			minecraft: instance.minecraft,
+			loader: instance.loader,
+		},
+		overridePrefixes: alone ? [] : [file.slice(0, -CURSEFORGE_INSTANCE.length)],
+		keepOverride: isGameFile,
+	};
+};
+
 const READERS = {
 	mrpack: fromMrpack,
 	curseforge: fromCurseForge,
+	'curseforge-instance': fromCurseForgeInstance,
 	mods: fromModsZip,
 	ender: fromEnder,
 	packwiz: fromPackwiz,

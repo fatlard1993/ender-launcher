@@ -512,7 +512,7 @@ const importPrismInstance = async (directory, flags) => {
 
 /** What import takes, as its usage names it. */
 export const IMPORTABLE =
-	'prism-instance-dir | pack.mrpack | pack.zip | ender.pack.json | packwiz | link | gh:owner/repo | gist';
+	'prism-instance-dir | pack.mrpack | pack.zip | ender.pack.json | packwiz | minecraftinstance.json | link | gh:owner/repo | gist';
 
 /** A Prism instance directory, or a modpack in any of the shapes people actually hand around. */
 export const importAny = async ({ positionals, flags }) => {

@@ -9,6 +9,7 @@
 		"./package.json": "./package.json",
 		".": "./index.js",
 		"./archive": "./src/archive.js",
+		"./curseforgeInstance": "./src/instance/curseforgeInstance.js",
 		"./enderPack": "./src/instance/enderPack.js",
 		"./indexIssues": "./src/indexIssues.js",
 		"./metadata": "./src/mods/metadata.js",
