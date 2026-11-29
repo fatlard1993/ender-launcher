@@ -328,7 +328,7 @@ const fromPackwiz = async (path, { name, side = 'client', byHash }) => {
 	return {
 		...(moved > 0
 			? {
-					summary: `${plural(moved, 'CurseForge mod')} come from Modrinth instead, the same file by its checksum`,
+					summary: `${plural(moved, 'CurseForge mod')} ${moved === 1 ? 'comes' : 'come'} from Modrinth instead, the same file by its checksum`,
 				}
 			: {}),
 		about: { version: pack.version, author: pack.author },
