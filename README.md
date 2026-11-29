@@ -4,9 +4,9 @@ Minecraft instances, mods, modpacks and servers from one small program, `ender`.
 
 <p align="center"><a href="https://fatlard1993.github.io/ender-index/get"><img src="assets/get-ender.svg" alt="Get ender for Windows, macOS and Linux" width="360"></a></p>
 
-<!-- A screenshot of ender web here: the index's search with an instance picked, and a mod's Install button beside its scan. -->
-
 Get ender offers the download for your system and leaves an Ender icon. Open it, and the index of mods opens in your browser with your instances beside it: make one, add mods with a button, and launch.
+
+![ender web searching the index for lithium, installing into the survival instance, with Lithium's scan and its Install button](assets/ender-web.png)
 
 Or from a terminal, on Linux or macOS:
 
