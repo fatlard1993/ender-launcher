@@ -19,15 +19,16 @@ Windows and Homebrew are in [Getting started](#getting-started).
 
 |  | ender | Prism | Modrinth App, CurseForge app |
 | --- | --- | --- | --- |
+| What it is | one program for the terminal, with a page in the browser | a desktop app | a desktop app |
 | Where mods come from | their own releases on GitHub, Codeberg or GitLab, through the [ender index](https://fatlard1993.github.io/ender-index/), and Modrinth and CurseForge | Modrinth and CurseForge | its own store |
 | What a mod's code can reach | shown on its index page and by `ender scan`; a jar that reads other programs' logins is held back until you say | not shown | not shown |
 | One pack across a household | `ender follow`, and every client and the server take its changes at launch | packwiz and a pre-launch command, set up per instance | a pack published to its store, which the app updates |
-| What it is | one program for the terminal, with a page in the browser | a desktop app | a desktop app |
 
 **What the index covers.** About three in five of the mods it lists are read from the jars on their releases, with their scans; the rest have only their source, and ender builds one of those when you allow it. Most popular mods put their jars on Modrinth or CurseForge, so a real pack is usually a mix: ender installs those from there too, and the scans come with the ones from the index.
 
 ## What it does
 
+- **In the browser.** `ender web` opens the index with your instances beside it: install a mod with a button, make instances from what you collected or from a pack, watch an import or update as it runs, launch, publish a pack, sign in players, and update ender itself.
 - **Instances.** Make one for any Minecraft version with Fabric, Quilt, Forge, NeoForge or none; clone it, move it to another version, delete it with its worlds kept aside. ender fetches the Java each version needs.
 - **Mods from their source.** `ender add gh:owner/repo` installs a mod from its own releases on GitHub, Codeberg or GitLab, with what it depends on; Modrinth and CurseForge mods too (`mr:`, `cf:`), and a mod you are writing is built from its Gradle project. `ender update` moves each to its newest compatible build, and `ender scan` shows what a jar's code can reach before you trust it: running programs, the network, native code.
 - **Search.** `ender search` looks through the [ender index](https://fatlard1993.github.io/ender-index/), mods found where their source lives and read from their own jars, beside Modrinth and CurseForge.
@@ -35,7 +36,6 @@ Windows and Homebrew are in [Getting started](#getting-started).
 - **A pack everyone follows.** An ender pack is one small file naming the mods chosen. `ender export --gist` publishes one, and publishing again updates the same gist; `ender follow` puts any instance on it, and `ender launch --update` reads it again before every launch, so every client in the house runs the same mods, packs, settings and servers without anyone copying jars.
 - **Servers.** A server instance is made and filled the same way, and `ender server start --update` takes new releases each time it starts.
 - **Accounts.** Microsoft sign-in, on this machine or from a phone by scanning a code, or offline identities; each instance plays as the account it is given.
-- **In the browser.** `ender web` opens the index with your instances beside it: install a mod with a button, make instances from what you collected or from a pack, watch an import or update as it runs, launch, publish a pack, sign in players, and update ender itself.
 - **The people who make them.** `ender support` says how to support the authors of an instance's mods, and `ender share` puts a screenshot and its story on the mods' pages in the index. A mod's author runs `ender submit gh:owner/repo` to have the index list it within minutes, rather than when its discovery finds it.
 - **No mirror to wait for.** ender reads Mojang's and the loaders' own metadata, so a snapshot plays the day it ships. Prism waits on a metadata service of its own, which takes days to take a new version in.
 
