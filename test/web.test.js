@@ -1373,7 +1373,7 @@ describe('bringing ender up to date from the page', () => {
 		const idle = webApi({ jobs: { busy: () => false }, restart: () => ++restarted });
 
 		expect((await idle(request('/api/restart', { method: 'POST', origin: ORIGIN }))).status).toBe(200);
-		await new Promise(resolve => setTimeout(resolve, 80));
+		for (let tried = 0; restarted === 0 && tried < 100; ++tried) await Bun.sleep(10);
 		expect(restarted).toBe(1);
 
 		const working = webApi({ jobs: { busy: () => true }, restart: () => ++restarted });

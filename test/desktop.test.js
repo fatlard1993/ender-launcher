@@ -250,7 +250,7 @@ describe("a Mac's Terminal", () => {
 		const link = join(home, 'ender');
 		const first = linkForTerminal(binary, { run: slow, link });
 
-		await new Promise(resolve => setTimeout(resolve, 10));
+		while (!release) await Bun.sleep(1);
 		await expect(linkForTerminal(binary, { run: linked, link })).rejects.toMatchObject({ reason: 'busy' });
 		release();
 		await first;

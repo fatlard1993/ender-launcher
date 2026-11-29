@@ -1060,7 +1060,7 @@ describe('an update', () => {
 
 			readAhead({ mods: [{ source: 'modrinth', id: 'sodium' }] }, { index });
 			readAhead({ mods: [{ source: 'github', id: 'a/b' }] }, { index });
-			await Bun.sleep(100);
+			await Promise.all([loadProviders({ index }), checkShape({ index })]);
 
 			expect(asked.sort()).toEqual(['/data/index.json', '/data/providers.json']);
 		} finally {
