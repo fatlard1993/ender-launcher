@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="88" viewBox="0 0 360 88" role="img" aria-label="Get ender for Windows, macOS and Linux">
+	<rect x="1.5" y="1.5" width="357" height="85" rx="16" fill="#0b4d47" stroke="#1ba08f" stroke-width="3"/>
+	<g transform="translate(22 16) scale(1.75)">
+		<path fill="#127265" d="M16 2 29 9v14l-13 7-13-7V9z"/>
+		<path fill="#1ba08f" d="M16 2 29 9l-13 7L3 9z"/>
+		<path fill="#0e5f55" d="M16 16v14L3 23V9z"/>
+		<circle cx="16" cy="9" r="3.2" fill="#c8f7ef"/>
+	</g>
+	<g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#ffffff">
+		<text x="94" y="45" font-size="30" font-weight="700">Get ender</text>
+		<text x="95" y="68" font-size="15" fill="#c8f7ef">for Windows, macOS and Linux</text>
+	</g>
+</svg>

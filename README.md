@@ -2,14 +2,20 @@
 
 Minecraft instances, mods, modpacks and servers from one small program, `ender`. It installs mods from where their source lives, keeps a household of clients and its server on one pack, and starts the game itself, with no launcher in between.
 
+<p align="center"><a href="https://fatlard1993.github.io/ender-index/get"><img src="assets/get-ender.svg" alt="Get ender for Windows, macOS and Linux" width="360"></a></p>
+
 <!-- A screenshot of ender web here: the index's search with an instance picked, and a mod's Install button beside its scan. -->
+
+Get ender offers the download for your system and leaves an Ender icon. Open it, and the index of mods opens in your browser with your instances beside it: make one, add mods with a button, and launch.
+
+Or from a terminal, on Linux or macOS:
 
 ```
 curl -fsSL https://raw.githubusercontent.com/fatlard1993/ender-launcher/main/install.sh | sh
 ender new survival && ender launch
 ```
 
-That is Linux and macOS; Windows, Homebrew and the double-click apps are in [Getting started](#getting-started).
+Windows and Homebrew are in [Getting started](#getting-started).
 
 |  | ender | Prism | Modrinth App, CurseForge app |
 | --- | --- | --- | --- |
@@ -37,7 +43,7 @@ That is Linux and macOS; Windows, Homebrew and the double-click apps are in [Get
 
 ender is one file, with nothing else to install: it fetches the Java each game version needs itself.
 
-To skip the terminal, download from the [newest release](https://github.com/fatlard1993/ender-launcher/releases/latest): `Ender-mac-arm64.dmg` (Apple silicon) or `Ender-mac-x64.dmg` (Intel) for macOS 13 or later, `Ender-Setup.exe` for Windows. Each leaves an Ender icon that opens ender web in your browser, which stops once its page has been closed a while. Neither is signed: macOS asks you to allow Ender once in System Settings, Privacy & Security, and Windows SmartScreen needs More info, then Run anyway.
+To skip the terminal, [Get ender](https://fatlard1993.github.io/ender-index/get) offers the download for your system: a disk image for macOS 13 or later, on Apple silicon or Intel, or an installer for Windows, each also on the [newest release](https://github.com/fatlard1993/ender-launcher/releases/latest). Each leaves an Ender icon that opens ender web in your browser, which stops once its page has been closed a while. Neither is signed: macOS asks you to allow Ender once in System Settings, Privacy & Security, and Windows SmartScreen needs More info, then Run anyway.
 
 The Windows installer puts `ender` on your PATH; on a Mac, Settings in ender web has Add ender to Terminal, which links it into `/usr/local/bin` once you give your password, and leaves alone an `ender` something else put there, such as Homebrew's. Every account on the Mac then runs Ender.app's own binary as `ender`, so whoever can replace Ender.app can change what that command does, as with any app installed for one user.
 
