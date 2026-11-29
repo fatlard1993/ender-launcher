@@ -45,7 +45,7 @@ ender is one file, with nothing else to install: it fetches the Java each game v
 
 To skip the terminal, [Get ender](https://fatlard1993.github.io/ender-index/get) offers the download for your system: a disk image for macOS 13 or later, on Apple silicon or Intel, or an installer for Windows, each also on the [newest release](https://github.com/fatlard1993/ender-launcher/releases/latest). Each leaves an Ender icon that opens ender web in your browser, which stops once its page has been closed a while. Neither is signed: macOS asks you to allow Ender once in System Settings, Privacy & Security, and Windows SmartScreen needs More info, then Run anyway.
 
-The Windows installer puts `ender` on your PATH; on a Mac, Settings in ender web has Add ender to Terminal, which links it into `/usr/local/bin` once you give your password, and leaves alone an `ender` something else put there, such as Homebrew's. Every account on the Mac then runs Ender.app's own binary as `ender`, so whoever can replace Ender.app can change what that command does, as with any app installed for one user.
+The Windows installer puts `ender` on your PATH; on a Mac, Settings in ender web has Add ender to Terminal, which links it into `/usr/local/bin` once you give your password, and leaves alone an `ender` something else put there, such as Homebrew's.
 
 On Linux or macOS:
 
@@ -403,6 +403,7 @@ Libraries and assets are shared across instances, under `~/.local/share/ender-la
 - **Minecraft:** there is no version floor. Before 1.19 a version's native libraries ship as jars, which ender unpacks; see [Older versions](#older-versions). Each version gets the Java it names; see [Java](#java).
 - **Played:** what ender's author plays on it is Minecraft 26.3 with Fabric, as a client and a server, on Linux. Other versions, loaders and systems are built and tested as above, not played day to day.
 - **Unsigned:** the macOS and Windows apps are not signed, which costs a yearly fee, so each system warns before opening one the first time. Signing them is the first thing donations go to.
+- **`ender` in a Mac's Terminal:** Add ender to Terminal links Ender.app's own binary into `/usr/local/bin`, so every account on the Mac runs it as `ender`, and whoever can replace Ender.app can change what that command does, as with any app installed for one user.
 
 ## Stability
 
