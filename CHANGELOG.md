@@ -2,7 +2,7 @@
 
 Each release's notes, newest first. A release is published with its section here as its notes.
 
-## Unreleased
+## 0.4.4
 
 ### Launching
 
