@@ -155,6 +155,50 @@ describe('curseforge packs', () => {
 			['419699', false],
 		]);
 	});
+
+	test('kept in a repository, is read from the folder its zip unpacks to, with the overrides beside it', async () => {
+		const path = await zip('cf-repository', async staging => {
+			const root = join(staging, 'Some-Pack-main');
+
+			await mkdir(join(root, 'overrides', 'config'), { recursive: true });
+			await writeFile(
+				join(root, 'manifest.json'),
+				JSON.stringify({
+					manifestType: 'minecraftModpack',
+					name: 'Some Pack',
+					version: '2.0',
+					minecraft: { version: '1.20.1', modLoaders: [{ id: 'forge-47.2.0', primary: true }] },
+					files: [{ projectID: 238222, fileID: 555, required: true }],
+				}),
+			);
+			await writeFile(join(root, 'overrides', 'config', 'jei.toml'), 'x = 1');
+			await writeFile(join(root, 'README.md'), '# Some Pack');
+		});
+
+		expect(await detectPack(path)).toBe('curseforge');
+
+		const read = await readPack(path, {});
+
+		expect(read.manifest).toEqual({
+			name: 'Some Pack',
+			minecraft: '1.20.1',
+			loader: { type: 'forge', version: '47.2.0' },
+			mods: [{ source: 'curseforge', id: '238222', version: '555' }],
+		});
+		expect(read.overridePrefixes).toEqual(['Some-Pack-main/overrides/']);
+		expect(await unpackInto(path, read, join(directory, 'cf-repository-game'))).toEqual(['config/jei.toml']);
+	});
+
+	test("a web app's manifest.json is not a CurseForge pack", async () => {
+		const path = await zip('web-manifest', async staging => {
+			const root = join(staging, 'site-main');
+
+			await mkdir(root, { recursive: true });
+			await writeFile(join(root, 'manifest.json'), JSON.stringify({ name: 'Site', start_url: '/', icons: [] }));
+		});
+
+		await expect(detectPack(path)).rejects.toThrow('Not a modpack');
+	});
 });
 
 describe('a bare mods archive cannot invent a version', () => {

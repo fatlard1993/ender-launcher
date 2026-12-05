@@ -7,6 +7,7 @@ import * as instances from '../instance';
 import { ENDER_PACK } from '../instance/enderPack';
 import { identifyMods } from '../instance/import';
 import { CURSEFORGE_INSTANCE } from '../instance/curseforgeInstance';
+import { CURSEFORGE_MANIFEST } from '../instance/curseforgeManifest';
 import { detectPack, readPack, updateOverrides } from '../instance/pack';
 import { placeServers } from '../instance/servers';
 import { LOADER_SERVICES } from '../meta/resolve';
@@ -57,8 +58,8 @@ const download = async (url, name) => {
 };
 
 /**
- * A repository's pack: the ender pack or packwiz pack at the head of its default branch, as GitHub zips it, and
- * otherwise the newest release's .mrpack.
+ * A repository's pack: the ender pack, packwiz pack or CurseForge instance or manifest at the head of its default
+ * branch, as GitHub zips it, and otherwise the newest release's .mrpack.
  */
 const repositoryPack = async repository => {
 	const head = await download(
@@ -66,13 +67,13 @@ const repositoryPack = async repository => {
 		`${repository.replace('/', '-')}.zip`,
 	);
 
-	if (FOLLOWED.has(await detectPack(head).catch(() => undefined))) return head;
+	if (follows(await detectPack(head).catch(() => undefined), `gh:${repository}`)) return head;
 
 	const asset = await newestAsset(repository, '.mrpack', (await readConfig()).githubToken);
 
 	if (asset === undefined) {
 		throw new Error(
-			`${repository} has no ${ENDER_PACK}, pack.toml or ${CURSEFORGE_INSTANCE} at its root, and none of its releases carries a .mrpack`,
+			`${repository} has no ${ENDER_PACK}, pack.toml, ${CURSEFORGE_INSTANCE} or CurseForge ${CURSEFORGE_MANIFEST} at its root, and none of its releases carries a .mrpack`,
 		);
 	}
 
@@ -214,6 +215,13 @@ export const resolveSpecs = async (specs, config) => {
 /** The kinds of pack an instance follows on update: those that name what they choose and are read again by link. */
 export const FOLLOWED = new Set(['ender', 'packwiz', 'curseforge-instance']);
 
+/**
+ * Whether an instance follows a pack of this kind from this source: a kind that is always followed, or a CurseForge
+ * manifest kept in a repository, which its maker pushes to as a packwiz pack's is. A CurseForge zip is a snapshot,
+ * imported once.
+ */
+export const follows = (kind, source) => FOLLOWED.has(kind) || (kind === 'curseforge' && REPOSITORY.test(source));
+
 /** The newest loader of a type for a game version, or undefined for one ender keeps no service for. */
 const newestLoader = async (type, minecraft) => LOADER_SERVICES[type]?.latestLoader(minecraft);
 
@@ -228,9 +236,9 @@ export const refreshFromPack = async (manifest, config) => {
 	const path = local ? manifest.pack.source : await fetchPack(manifest.pack.source);
 	const pack = await readPack(path, { name: manifest.name });
 
-	if (!FOLLOWED.has(pack.kind)) {
+	if (!follows(pack.kind, manifest.pack.source)) {
 		throw new Error(
-			`${manifest.pack.source} is no longer a pack ender follows (an ender pack, a packwiz pack or a CurseForge instance), but ${pack.kind}`,
+			`${manifest.pack.source} is no longer a pack ender follows (an ender pack, a packwiz pack, or a CurseForge instance or manifest in a repository), but ${pack.kind}`,
 		);
 	}
 

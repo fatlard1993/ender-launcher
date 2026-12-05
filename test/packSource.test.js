@@ -39,6 +39,16 @@ describe('where a pack is read from again', () => {
 		expect(sourceOf('gh:me/pack')).toBe('gh:me/pack');
 		expect(sourceOf('pack.json')).toBe(join(process.cwd(), 'pack.json'));
 	});
+
+	test('follows a CurseForge manifest kept in a repository, and imports a CurseForge zip once', async () => {
+		const { follows } = await import('../src/commands/packSource');
+
+		expect(follows('curseforge', 'gh:team/pack')).toBe(true);
+		expect(follows('curseforge', '/home/me/pack.zip')).toBe(false);
+		expect(follows('curseforge', 'https://example.invalid/pack.zip')).toBe(false);
+		expect(follows('mrpack', 'gh:team/pack')).toBe(false);
+		expect(follows('packwiz', '/home/me/pack.zip')).toBe(true);
+	});
 });
 
 describe('updating from a pack', () => {

@@ -7,12 +7,11 @@ import { versionsByHash } from '../mods/modrinth';
 import { sayIfNewer } from '../format';
 import { detail, plural, step, warn } from '../out';
 import { CURSEFORGE_INSTANCE, curseforgeInstance } from './curseforgeInstance';
+import { CURSEFORGE_MANIFEST, curseforgeManifest, isCurseforgeManifest } from './curseforgeManifest';
 import { ENDER_PACK, GAME_FILES, PACK_FORMAT, parseEnderPack } from './enderPack';
 import { packwizMetafiles, packwizMod, packwizPack } from './packwiz';
 
 const MRPACK_INDEX = 'modrinth.index.json';
-
-const CURSEFORGE_MANIFEST = 'manifest.json';
 
 /** How a Modrinth index names a loader in its `dependencies`. */
 const MODRINTH_LOADERS = {
@@ -22,9 +21,6 @@ const MODRINTH_LOADERS = {
 	neoforge: 'neoforge',
 };
 
-/** How a CurseForge manifest names one in `modLoaders[].id`, which is `<loader>-<version>`. */
-const CURSEFORGE_LOADERS = { fabric: 'fabric', quilt: 'quilt', forge: 'forge', neoforge: 'neoforge' };
-
 const nameFrom = path => basename(path, extname(path));
 
 /** Where an archive keeps a file named this: at its root, or in the one folder a repository's zip unpacks to. */
@@ -32,6 +28,22 @@ const atTop = (entries, name) =>
 	entries.find(entry => entry === name || (entry.split('/').length === 2 && entry.endsWith(`/${name}`)));
 
 const enderPackIn = entries => atTop(entries, ENDER_PACK);
+
+/**
+ * Where an archive keeps a CurseForge manifest: at its root, as CurseForge exports one, or in the one folder a
+ * repository's zip unpacks to. One there that is some other file of the name, as a web app's, is not one.
+ */
+const curseforgeManifestIn = async (path, entries) => {
+	const file = atTop(entries, CURSEFORGE_MANIFEST);
+
+	if (file === undefined) return undefined;
+
+	try {
+		return isCurseforgeManifest(await readEntryJson(path, file)) ? file : undefined;
+	} catch {
+		return undefined;
+	}
+};
 
 /** What kind of thing was handed to `import`, decided by looking inside rather than by extension. */
 export const detectPack = async path => {
@@ -45,7 +57,7 @@ export const detectPack = async path => {
 	if (atTop(entries, CURSEFORGE_INSTANCE)) return 'curseforge-instance';
 
 	if (entries.includes(MRPACK_INDEX)) return 'mrpack';
-	if (entries.includes(CURSEFORGE_MANIFEST)) return 'curseforge';
+	if (await curseforgeManifestIn(path, entries)) return 'curseforge';
 	if (entries.some(entry => entry.endsWith('.jar'))) return 'mods';
 
 	throw new Error(`Not a modpack: ${path}`);
@@ -136,25 +148,15 @@ const fromMrpack = async (path, { name, side = 'client' }) => {
 };
 
 /**
- * A CurseForge pack names its mods by project and file id rather than by url, which is exactly
- * what the curseforge source already resolves.
+ * A CurseForge pack names its mods by project and file id rather than by url, which is exactly what the curseforge
+ * source already resolves. Its overrides folder is beside its manifest, in a repository's zip as in an export.
  */
 const fromCurseForge = async (path, { name }) => {
-	const manifest = await readEntryJson(path, CURSEFORGE_MANIFEST);
-	const minecraft = manifest.minecraft?.version;
-
-	if (minecraft === undefined) throw new Error(`${basename(path)} names no Minecraft version`);
-
-	const primary =
-		(manifest.minecraft.modLoaders ?? []).find(entry => entry.primary) ?? manifest.minecraft.modLoaders?.[0];
-	// `fabric-0.19.5`: the loader name runs up to the first dash, the rest is its version, which
-	// may contain dashes of its own.
-	const identifier = primary?.id ?? '';
-	const split = identifier.indexOf('-');
-	const loaderName = split === -1 ? identifier : identifier.slice(0, split);
-	const loaderVersion = split === -1 ? undefined : identifier.slice(split + 1);
-	const files = manifest.files ?? [];
-	const optional = files.filter(file => file.required === false).length;
+	const file = await curseforgeManifestIn(path, await listEntries(path));
+	const manifest = curseforgeManifest((await readEntry(path, file)).toString('utf8'), {
+		file: `${basename(path)}!${file}`,
+	});
+	const optional = manifest.files.filter(entry => entry.optional).length;
 
 	if (optional > 0) {
 		detail('curseforge', `${plural(optional, 'optional mod')} kept off until turned on: ender optional lists them`);
@@ -163,19 +165,17 @@ const fromCurseForge = async (path, { name }) => {
 	return {
 		manifest: {
 			name: name ?? manifest.name ?? nameFrom(path),
-			minecraft,
-			loader: CURSEFORGE_LOADERS[loaderName]
-				? { type: CURSEFORGE_LOADERS[loaderName], version: loaderVersion }
-				: { type: 'vanilla' },
-			mods: files.map(file => ({
+			minecraft: manifest.minecraft,
+			loader: manifest.loader,
+			mods: manifest.files.map(entry => ({
 				source: 'curseforge',
-				id: String(file.projectID),
-				version: String(file.fileID),
-				...(file.required === false ? { optional: true } : {}),
+				id: entry.project,
+				version: entry.file,
+				...(entry.optional ? { optional: true } : {}),
 			})),
 		},
 		about: { version: manifest.version, author: manifest.author },
-		overridePrefixes: [`${manifest.overrides ?? 'overrides'}/`],
+		overridePrefixes: [`${file.slice(0, -CURSEFORGE_MANIFEST.length)}${manifest.overrides}/`],
 	};
 };
 
