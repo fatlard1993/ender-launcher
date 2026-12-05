@@ -2,6 +2,13 @@
 
 Each release's notes, newest first. A release is published with its section here as its notes.
 
+## Unreleased
+
+### Launching
+
+- An instance starts once at a time. A second `ender launch` while the first is still updating its mods, or while its game is open, says so and exits 1, where it used to start a second copy of the game that a server turned away as a duplicate login. On Linux with xdotool it brings the open game's window to the front. A launch whose ender is gone no longer holds the instance.
+- `ender launch` started from a desktop button, with no terminal, shows a desktop notification on Linux that follows the launch: starting, then opening, or that it is already starting or open, could not start, or crashed. ender web's launches show their progress on the page instead.
+
 ## 0.4.3
 
 ### Requirements

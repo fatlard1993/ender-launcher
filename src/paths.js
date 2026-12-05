@@ -49,3 +49,5 @@ export const instanceDir = name => join(paths.instances, name);
 export const manifestPath = name => join(instanceDir(name), 'instance.json');
 
 export const lockPath = name => join(instanceDir(name), 'instance.lock.json');
+
+export const runningPath = name => join(instanceDir(name), 'running.json');

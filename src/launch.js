@@ -100,9 +100,15 @@ export const launch = async (plan, instance, options) => {
 		stdio: ['inherit', 'inherit', 'inherit'],
 		env: { ...process.env, ...instance.env },
 	});
+
+	await options.notify?.(
+		`Opening ${instance.name}`,
+		options.quickPlay?.server ? `Minecraft is loading, then joins ${options.quickPlay.server}` : 'Minecraft is loading',
+	);
+
 	const code = await child.exited;
 
-	await sayHowItEnded(instance, code, started);
+	await sayHowItEnded(instance, code, started, options.notify);
 
 	return code;
 };
@@ -118,7 +124,7 @@ export const crashReportSince = async (gameDir, since) => {
 	return reports.filter(report => report.at >= since).sort((a, b) => b.at - a.at)[0]?.path;
 };
 
-const sayHowItEnded = async (instance, code, started) => {
+const sayHowItEnded = async (instance, code, started, notify) => {
 	if (code === 0) {
 		done(`${instance.name} closed`);
 
@@ -127,9 +133,11 @@ const sayHowItEnded = async (instance, code, started) => {
 
 	const report = await crashReportSince(instance.gameDir, started);
 
+	const where = report ? `its crash report is ${report}` : `its log is ${join(instance.gameDir, 'logs', 'latest.log')}`;
+
 	fail(
-		report
-			? `${instance.name} crashed (exit ${code}); its crash report is ${report}`
-			: `${instance.name} ended with exit ${code}; its log is ${join(instance.gameDir, 'logs', 'latest.log')}`,
+		report ? `${instance.name} crashed (exit ${code}); ${where}` : `${instance.name} ended with exit ${code}; ${where}`,
 	);
+
+	await notify?.(`${instance.name} ${report ? 'crashed' : 'closed unexpectedly'}`, where, { urgency: 'critical' });
 };

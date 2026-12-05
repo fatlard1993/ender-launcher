@@ -16,7 +16,7 @@ export const detach = (argv, log) => {
 	const child = spawn(argv[0], argv.slice(1), {
 		detached: true,
 		stdio: ['ignore', out, out],
-		env: { ...process.env, NO_COLOR: '1' },
+		env: { ...process.env, NO_COLOR: '1', ENDER_JOB: '1' },
 	});
 
 	closeSync(out);

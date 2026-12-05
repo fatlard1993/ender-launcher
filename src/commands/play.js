@@ -6,7 +6,9 @@ import * as instances from '../instance';
 import { installPlan } from '../install';
 import { launch } from '../launch';
 import { resolvePlan } from '../meta/resolve';
-import { done, info, paint, step, warn } from '../out';
+import { desktopNotifier } from '../notify';
+import { done, fail, info, paint, step, warn } from '../out';
+import { AlreadyRunning, claimLaunch, raiseWindow } from '../running';
 import { settingsFor, targetInstance } from './context';
 import { updateBeforeStart } from './mods';
 import { provisionServer, startServer } from './serve';
@@ -84,6 +86,49 @@ export const play = async ({ positionals, flags }) => {
 		);
 	}
 
+	if (flags.dryRun) return startClient(manifest, config, settings, flags);
+
+	const notify = desktopNotifier();
+	let release;
+
+	try {
+		release = await claimLaunch(manifest.name, manifest.gameDir);
+	} catch (error) {
+		if (!(error instanceof AlreadyRunning)) throw error;
+
+		return refuseSecondCopy(manifest.name, error, notify);
+	}
+
+	try {
+		await notify(
+			`Starting ${manifest.name}`,
+			flags.update ? 'Updating mods first; the game opens when they are ready' : 'The game opens in a moment',
+			{ sticky: true },
+		);
+
+		return await startClient(manifest, config, settings, flags, notify);
+	} catch (error) {
+		await notify(`${manifest.name} could not start`, error.message, { urgency: 'critical' });
+
+		throw error;
+	} finally {
+		await release();
+	}
+};
+
+const refuseSecondCopy = async (name, error, notify) => {
+	const { game } = error.holder;
+	const raised = game !== undefined && (await raiseWindow(game));
+
+	fail(error.message);
+
+	if (game === undefined) await notify(`${name} is already starting`, 'Its window opens when it is ready');
+	else await notify(`${name} is already open`, raised ? 'Brought its window to the front' : 'Look for its window');
+
+	return 1;
+};
+
+const startClient = async (manifest, config, settings, flags, notify) => {
 	if (flags.update) await updateBeforeStart(manifest, config, flags);
 
 	const intent = intentOf(manifest, flags);
@@ -104,6 +149,7 @@ export const play = async ({ positionals, flags }) => {
 		extraJvmArgs: [...(manifest.jvmArgs ?? [])],
 		manageJava: config.manageJava !== false,
 		dryRun: flags.dryRun,
+		notify,
 	});
 };
 
