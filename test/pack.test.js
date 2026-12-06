@@ -574,7 +574,7 @@ describe('a CurseForge instance kept as a pack', () => {
 		});
 		expect(read.summary).toBe('1 CurseForge file comes from Modrinth instead, the same file by its checksum');
 		expect(await unpackInto(path, read, join(directory, 'curseforge-instance-game'))).toEqual(['config/sodium.json']);
-		expect(read.leftOut).toEqual(['InstanceSync.jar', 'README.md']);
+		expect(read.leftOut.toSorted()).toEqual(['InstanceSync.jar', 'README.md']);
 	});
 
 	test('is read from its file alone, with nothing beside it to lay down', async () => {
