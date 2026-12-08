@@ -1,6 +1,7 @@
-import { mkdir, readdir } from 'node:fs/promises';
+import { mkdir, readdir, rm } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 
+import { readEntry } from './archive';
 import { ensureFile } from './download';
 import { selectJava } from './java';
 import { fabric } from './meta/fabric';
@@ -41,6 +42,28 @@ export const acceptEula = async manifest => {
 	await Bun.write(join(manifest.gameDir, 'eula.txt'), 'eula=true\n');
 };
 
+/** What a Fabric-like server launcher was built for, from the install.properties it carries. */
+export const launcherVersions = async jar => {
+	const bytes = await readEntry(jar, 'install.properties').catch(() => undefined);
+	const values = {};
+
+	for (const line of bytes?.toString('utf8').split('\n') ?? []) {
+		const index = line.indexOf('=');
+
+		if (index > 0) values[line.slice(0, index).trim()] = line.slice(index + 1).trim();
+	}
+
+	return { minecraft: values['game-version'], loader: values['fabric-loader-version'] };
+};
+
+/**
+ * A launcher starts the game and loader it was built for, whatever the instance says. A jar that
+ * does not say is kept, as is any loader when none is pinned.
+ */
+export const launcherMatches = (built, manifest) =>
+	(!built.minecraft || built.minecraft === manifest.minecraft) &&
+	(!built.loader || !manifest.loader?.version || built.loader === manifest.loader.version);
+
 /**
  * Fabric and Quilt ship a small bootstrap jar that fetches the game and its libraries itself, so
  * provisioning is one file and starting it is one `-jar`.
@@ -54,10 +77,22 @@ const fabricLikeServer = service => ({
 
 		step(`Provisioning ${service.name} server ${manifest.minecraft} / loader ${loader}`);
 
+		// The jar has no checksum to be checked against, so one already there reads as intact
+		// to the download and would be kept: a stale one has to go first.
+		if (
+			(await Bun.file(jar).exists()) &&
+			!launcherMatches(await launcherVersions(jar), { ...manifest, loader: { ...manifest.loader, version: loader } })
+		)
+			await rm(jar, { force: true });
+
 		detail('installer', await service.fetchServerLauncher(manifest.minecraft, loader, jar));
 	},
-	installed(manifest) {
-		return Bun.file(this.jarPath(manifest)).exists();
+	async installed(manifest) {
+		const jar = this.jarPath(manifest);
+
+		if (!(await Bun.file(jar).exists())) return false;
+
+		return launcherMatches(await launcherVersions(jar), manifest);
 	},
 	command(manifest, java, memoryArgs) {
 		return [java.path, ...memoryArgs, ...(manifest.jvmArgs ?? []), '-jar', this.jarPath(manifest), 'nogui'];
