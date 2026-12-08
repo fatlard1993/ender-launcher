@@ -2,6 +2,17 @@
 
 Each release's notes, newest first. A release is published with its section here as its notes.
 
+## 0.4.5
+
+### Loaders
+
+- An instance moves to a newer loader when its mods ask for one. After each sync, every jar's Fabric or Quilt loader requirement is read, and an instance pinned below one moves to the oldest stable loader that suits every jar, saying which jar asked. A pin was moved only by a pack or by hand before, so mods released against Fabric Loader 0.20.1 were updated on launch while the instance kept 0.19.5, and the game stopped at incompatible mods.
+- A Fabric server provisions its launcher again when the jar there was built for another game or loader version than the instance pins, read from the `install.properties` the jar carries. The jar only had to exist before, so a server whose pin moved kept starting the old loader. A jar that already matches is left alone.
+
+### Packs
+
+- `ender import gh:owner/repo` reads a CurseForge `manifest.json` kept at a repository's root as its pack, and follows it there on update, as a packwiz pack's is followed. A CurseForge zip is still a snapshot imported once. A `manifest.json` is taken for a CurseForge one only when it says it is a Minecraft modpack, so a web app's of the same name is not.
+
 ## 0.4.4
 
 ### Launching
