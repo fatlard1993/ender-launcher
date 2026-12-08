@@ -9,6 +9,9 @@ import { fileIndexIssue, modLink } from '../indexIssues';
 import * as instances from '../instance';
 import { scanJar } from '../mods/capabilities';
 import { readMods } from '../mods/metadata';
+import { loaderIdFor, loaderRanges, loaderTheModsNeed } from '../mods/loaderFloor';
+import { satisfies } from '../mods/range';
+import { LOADER_SERVICES } from '../meta/resolve';
 import { checkShape, explanations, knownBad, listing, providers } from '../mods/catalog';
 import { ownerName, supportOf } from '../mods/support';
 import {
@@ -106,8 +109,44 @@ export const syncInstance = async (manifest, config, { withDependencies = true, 
 
 	reportSync({ ...result, modsDir: directory });
 	reportAssets(assets);
+	await followLoaderToMods(manifest, directory);
 
 	return { ...result, failures: [...result.failures, ...assets.failures] };
+};
+
+/**
+ * A mod that asks for a newer loader than the instance pins would stop the game before anything loads, and only the
+ * mods know when that changed: the instance moves to a version they all accept, and says so.
+ */
+const followLoaderToMods = async (manifest, directory) => {
+	const loaderId = loaderIdFor(manifest.loader?.type);
+	const pinned = manifest.loader?.version;
+
+	if (!loaderId || !pinned) return;
+
+	const ranges = await loaderRanges(directory, loaderId);
+
+	if (ranges.every(({ range }) => satisfies(pinned, range) !== false)) return;
+
+	const service = LOADER_SERVICES[manifest.loader.type];
+	const published = await service.loaderVersions(manifest.minecraft).catch(() => []);
+	const version = loaderTheModsNeed(pinned, ranges, published);
+	const asking = ranges.filter(({ range }) => satisfies(pinned, range) === false);
+
+	if (!version) {
+		warn(
+			`${plural(asking.length, 'mod')} need a newer ${service.name} loader than ${pinned}, and none published suits them all: ${asking.map(({ file, range }) => `${file} (${range})`).join(', ')}`,
+		);
+
+		return;
+	}
+
+	manifest.loader = { ...manifest.loader, version };
+	await instances.write(manifest);
+
+	info(
+		`  ${service.name} loader ${paint.dim(pinned)} -> ${paint.green(version)}, which ${asking.map(({ file }) => file).join(', ')} ${asking.length === 1 ? 'needs' : 'need'}`,
+	);
 };
 
 export const sync = async ({ positionals, flags }) => {
