@@ -559,6 +559,21 @@ export const webApi = ({
 			return startJob(['update', '--instance', name], { title: `Updating ${name}`, ...named });
 		}
 
+		if (verb === 'revisions' && method === 'GET') return answerJson(['revision', '--json', '--instance', name]);
+		if (verb === 'revision' && method === 'POST') {
+			const { revision } = await bodyOf(request);
+
+			if (!/^([0-9a-f]{7,40}|latest)$/.test(revision ?? '')) return json({ error: 'Not a version of a pack' }, 400);
+
+			return startJob(['revision', revision, '--instance', name], {
+				title:
+					revision === 'latest'
+						? `Following the newest pack on ${name}`
+						: `Holding ${name}'s pack at ${revision.slice(0, 7)}`,
+				...named,
+			});
+		}
+
 		if (verb === 'launch' && method === 'POST') {
 			const { update } = await bodyOf(request);
 

@@ -414,3 +414,88 @@ describe('a packwiz pack by its pack.toml link', () => {
 		).rejects.toThrow('outside it');
 	});
 });
+
+describe("a gist pack's versions", () => {
+	test('lists its revisions newest first with what each plays on, reading each revision once', async () => {
+		const { gistRevisions } = await import('../src/commands/packSource');
+		const cache = await mkdtemp(join(tmpdir(), 'ender-revisions-'));
+		const files = {
+			bbbbbbb: { minecraft: '26.4', loader: 'fabric', version: '3', mods: ['a', 'b', 'c'] },
+			aaaaaaa: { minecraft: '26.3', loader: 'fabric', mods: ['a', 'b'] },
+		};
+		const read = [];
+		const ask = async () => ({
+			owner: { login: 'someone' },
+			files: { 'ender.pack.json': { filename: 'ender.pack.json' } },
+			history: [
+				{ version: 'bbbbbbb', committed_at: '2026-12-08T10:00:00Z' },
+				{ version: 'aaaaaaa', committed_at: '2026-11-01T10:00:00Z' },
+				{ version: 'ccccccc', committed_at: '2026-10-01T10:00:00Z' },
+			],
+		});
+		const text = async url => {
+			read.push(url);
+			const revision = url.split('/').at(-2);
+
+			if (!files[revision]) throw new Error('404');
+
+			return JSON.stringify(files[revision]);
+		};
+
+		try {
+			const listed = await gistRevisions('feed', { ask, text, cache });
+
+			expect(listed).toEqual([
+				{ revision: 'bbbbbbb', at: '2026-12-08T10:00:00Z', version: '3', minecraft: '26.4', loader: 'fabric', mods: 3 },
+				{ revision: 'aaaaaaa', at: '2026-11-01T10:00:00Z', minecraft: '26.3', loader: 'fabric', mods: 2 },
+				{ revision: 'ccccccc', at: '2026-10-01T10:00:00Z', unreadable: true },
+			]);
+			expect(read).toContain('https://gist.githubusercontent.com/someone/feed/raw/aaaaaaa/ender.pack.json');
+
+			read.length = 0;
+			expect(await gistRevisions('feed', { ask, text, cache })).toEqual(listed);
+			expect(read).toEqual(['https://gist.githubusercontent.com/someone/feed/raw/ccccccc/ender.pack.json']);
+		} finally {
+			await rm(cache, { recursive: true, force: true });
+		}
+	});
+
+	test("a repository pack's versions are the commits that changed its pack file, whichever kind it is", async () => {
+		const { repositoryRevisions } = await import('../src/commands/packSource');
+		const cache = await mkdtemp(join(tmpdir(), 'ender-revisions-'));
+		const files = {
+			'HEAD/pack.toml': '',
+			'bbbbbbb/pack.toml': 'name = "p"\nversion = "2.0"\n[versions]\nminecraft = "26.4"\nfabric = "0.20.1"\n',
+			'aaaaaaa/pack.toml': 'name = "p"\nversion = "1.0"\n[versions]\nminecraft = "26.3"\n',
+		};
+		const asked = [];
+		const ask = async url => {
+			asked.push(url);
+
+			return [
+				{ sha: 'bbbbbbb', commit: { committer: { date: '2026-12-08T10:00:00Z' } } },
+				{ sha: 'aaaaaaa', commit: { committer: { date: '2026-11-01T10:00:00Z' } } },
+			];
+		};
+		const text = async url => {
+			const key = url.replace('https://raw.githubusercontent.com/owner/pack/', '');
+
+			if (!(key in files)) throw new Error('404');
+
+			return files[key];
+		};
+
+		try {
+			expect(await repositoryRevisions('owner/pack', { ask, text, cache })).toEqual([
+				{ revision: 'bbbbbbb', at: '2026-12-08T10:00:00Z', version: '2.0', minecraft: '26.4' },
+				{ revision: 'aaaaaaa', at: '2026-11-01T10:00:00Z', version: '1.0', minecraft: '26.3' },
+			]);
+			expect(asked).toEqual(['https://api.github.com/repos/owner/pack/commits?path=pack.toml&per_page=30']);
+			await expect(
+				repositoryRevisions('owner/released', { ask, text: async () => Promise.reject(new Error('404')), cache }),
+			).rejects.toThrow('a pack it releases as a .mrpack keeps no versions ender can hold');
+		} finally {
+			await rm(cache, { recursive: true, force: true });
+		}
+	});
+});

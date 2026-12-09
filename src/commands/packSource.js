@@ -61,13 +61,14 @@ const download = async (url, name) => {
  * A repository's pack: the ender pack, packwiz pack or CurseForge instance or manifest at the head of its default
  * branch, as GitHub zips it, and otherwise the newest release's .mrpack.
  */
-const repositoryPack = async repository => {
+const repositoryPack = async (repository, revision) => {
 	const head = await download(
-		`https://github.com/${repository}/archive/HEAD.zip`,
-		`${repository.replace('/', '-')}.zip`,
+		`https://github.com/${repository}/archive/${revision ?? 'HEAD'}.zip`,
+		`${repository.replace('/', '-')}${revision ? `-${revision}` : ''}.zip`,
 	);
 
 	if (follows(await detectPack(head).catch(() => undefined), `gh:${repository}`)) return head;
+	if (revision) throw new Error(`${repository} at ${revision.slice(0, 7)} has no pack at its root that ender follows`);
 
 	const asset = await newestAsset(repository, '.mrpack', (await readConfig()).githubToken);
 
@@ -80,34 +81,211 @@ const repositoryPack = async repository => {
 	return download(asset.browser_download_url, asset.name);
 };
 
-/**
- * A gist's ender pack, read through GitHub's API: a raw link is cached for minutes after an edit, and the API answers
- * with the newest revision. The pack is the gist's ender.pack.json, or its only JSON file.
- */
-const gistPack = async id => {
+/** A gist as GitHub's API answers it, at its newest revision or the one named. */
+const readGist = async (id, revision) => {
 	const { githubToken } = await readConfig();
 
-	step(`Reading gist ${id}`);
-
-	const gist = await fetchJson(`https://api.github.com/gists/${id}`, {
+	return fetchJson(`https://api.github.com/gists/${id}${revision ? `/${revision}` : ''}`, {
 		headers: {
 			accept: 'application/vnd.github+json',
 			...(githubToken ? { authorization: `Bearer ${githubToken}` } : {}),
 		},
 	});
+};
+
+/** The gist's ender pack file: its ender.pack.json, or its only JSON file. */
+const packFileOf = (gist, id) => {
 	const files = Object.values(gist.files ?? {});
 	const json = files.filter(file => file.filename.endsWith('.json'));
 	const file = files.find(found => found.filename === ENDER_PACK) ?? (json.length === 1 ? json[0] : undefined);
 
 	if (file === undefined) throw new Error(`Gist ${id} has no ${ENDER_PACK}, nor one JSON file to take for it`);
 
+	return file;
+};
+
+/**
+ * A gist's ender pack, read through GitHub's API: a raw link is cached for minutes after an edit, and the API answers
+ * with the newest revision, or the revision an instance holds.
+ */
+const gistPack = async (id, revision) => {
+	step(`Reading gist ${id}${revision ? ` at ${revision.slice(0, 7)}` : ''}`);
+
+	const file = packFileOf(await readGist(id, revision), id);
 	const content = file.truncated ? await (await fetchWithRetry(file.raw_url)).text() : file.content;
-	const path = join(paths.cache, 'packs', `gist-${id}.json`);
+	const path = join(paths.cache, 'packs', `gist-${id}${revision ? `-${revision}` : ''}.json`);
 
 	await mkdir(join(paths.cache, 'packs'), { recursive: true });
 	await Bun.write(path, content);
 
 	return path;
+};
+
+/** How many of a gist's revisions are listed to choose from, newest first. */
+export const REVISIONS_LISTED = 30;
+
+/** What each kind of pack file says it plays on, read from its text: game version, the pack's own version, mods. */
+const PACK_FILES = [
+	[
+		ENDER_PACK,
+		text => {
+			const pack = JSON.parse(text);
+
+			return {
+				version: pack.version,
+				minecraft: pack.minecraft,
+				loader: pack.loader,
+				mods: Array.isArray(pack.mods) ? pack.mods.length : undefined,
+			};
+		},
+	],
+	[
+		'pack.toml',
+		text => {
+			const pack = Bun.TOML.parse(text);
+
+			return { version: pack.version, minecraft: pack.versions?.minecraft };
+		},
+	],
+	[
+		CURSEFORGE_MANIFEST,
+		text => {
+			const pack = JSON.parse(text);
+
+			return {
+				version: pack.version,
+				minecraft: pack.minecraft?.version,
+				mods: Array.isArray(pack.files) ? pack.files.length : undefined,
+			};
+		},
+	],
+	[
+		CURSEFORGE_INSTANCE,
+		text => {
+			const pack = JSON.parse(text);
+
+			return {
+				minecraft: pack.gameVersion,
+				mods: Array.isArray(pack.installedAddons) ? pack.installedAddons.length : undefined,
+			};
+		},
+	],
+];
+
+const readText = async url => (await fetchWithRetry(url)).text();
+
+/**
+ * Each version of a pack with what it plays on, read from the pack file's raw link at that version, which never
+ * changes once written, so each is kept and read once.
+ */
+const describeVersions = async (versions, { urlOf, parse, text, cache }) => {
+	await mkdir(cache, { recursive: true });
+
+	return Promise.all(
+		versions.map(async ({ revision, at }) => {
+			const kept = Bun.file(join(cache, `${revision}.txt`));
+
+			try {
+				const known = await kept.exists();
+				const content = known ? await kept.text() : await text(urlOf(revision));
+				const { version, ...plays } = parse(content);
+
+				if (typeof plays.minecraft !== 'string') throw new Error('names no Minecraft version');
+				if (!known) await Bun.write(kept, content);
+
+				return {
+					revision,
+					at,
+					...(typeof version === 'string' ? { version } : {}),
+					...Object.fromEntries(Object.entries(plays).filter(([, value]) => value !== undefined)),
+				};
+			} catch {
+				return { revision, at, unreadable: true };
+			}
+		}),
+	);
+};
+
+/** A gist pack's revisions, newest first, each with what it plays on; GitHub lists the revisions with the gist. */
+export const gistRevisions = async (
+	id,
+	{ ask = readGist, text = readText, cache = join(paths.cache, 'packs', 'revisions', id) } = {},
+) => {
+	const gist = await ask(id);
+	const { filename } = packFileOf(gist, id);
+	const [, parse] = PACK_FILES[0];
+
+	return describeVersions(
+		(gist.history ?? []).slice(0, REVISIONS_LISTED).map(({ version, committed_at: at }) => ({ revision: version, at })),
+		{
+			urlOf: revision => `https://gist.githubusercontent.com/${gist.owner?.login}/${id}/raw/${revision}/${filename}`,
+			parse,
+			text,
+			cache,
+		},
+	);
+};
+
+/** GitHub's API for a repository, with the token the config keeps, if any. */
+const askGitHub = async url => {
+	const { githubToken } = await readConfig();
+
+	return fetchJson(url, {
+		headers: {
+			accept: 'application/vnd.github+json',
+			...(githubToken ? { authorization: `Bearer ${githubToken}` } : {}),
+		},
+	});
+};
+
+/**
+ * A repository pack's versions, newest first: the commits on its default branch that changed its pack file, each with
+ * what it plays on. A packwiz pack.toml records its index's hash, so it changes with every mod the pack does.
+ */
+export const repositoryRevisions = async (
+	repository,
+	{
+		ask = askGitHub,
+		text = readText,
+		cache = join(paths.cache, 'packs', 'revisions', repository.replace('/', '-')),
+	} = {},
+) => {
+	const raw = (revision, file) => `https://raw.githubusercontent.com/${repository}/${revision}/${file}`;
+	let found;
+
+	for (const [file, parse] of PACK_FILES) {
+		found = await text(raw('HEAD', file)).then(
+			() => ({ file, parse }),
+			() => undefined,
+		);
+		if (found) break;
+	}
+
+	if (found === undefined) {
+		throw new Error(
+			`${repository} has no pack file at the root of its default branch; a pack it releases as a .mrpack keeps no versions ender can hold`,
+		);
+	}
+
+	const commits = await ask(
+		`https://api.github.com/repos/${repository}/commits?path=${encodeURIComponent(found.file)}&per_page=${REVISIONS_LISTED}`,
+	);
+
+	return describeVersions(
+		commits.map(commit => ({ revision: commit.sha, at: commit.commit?.committer?.date })),
+		{ urlOf: revision => raw(revision, found.file), parse: found.parse, text, cache },
+	);
+};
+
+/** The versions of the pack at a source, newest first, or undefined for a source that keeps none. */
+export const packRevisions = source => {
+	const gist = gistOf(source);
+	const repository = source.match(REPOSITORY)?.[1];
+
+	if (gist) return gistRevisions(gist);
+	if (repository) return repositoryRevisions(repository);
+
+	return undefined;
 };
 
 /** The hashes packwiz records that a file can be checked by here; its CurseForge murmur2 is not one. */
@@ -177,12 +355,12 @@ export const packwizFromLink = async (
 };
 
 /** A pack named by a gist, a link or a GitHub repository, downloaded where import reads files from. */
-export const fetchPack = target => {
+export const fetchPack = (target, { revision } = {}) => {
 	const gist = gistOf(target);
 	const repository = target.match(REPOSITORY)?.[1];
 
-	if (gist) return gistPack(gist);
-	if (repository) return repositoryPack(repository);
+	if (gist) return gistPack(gist, revision);
+	if (repository) return repositoryPack(repository, revision);
 	if (/^https:\/\/\S+\/pack\.toml(\?\S*)?$/.test(target)) return packwizFromLink(target);
 
 	return download(target, basename(new URL(target).pathname) || 'pack.zip');
@@ -233,7 +411,9 @@ const newestLoader = async (type, minecraft) => LOADER_SERVICES[type]?.latestLoa
  */
 export const refreshFromPack = async (manifest, config) => {
 	const local = !isRemote(manifest.pack.source);
-	const path = local ? manifest.pack.source : await fetchPack(manifest.pack.source);
+	const path = local
+		? manifest.pack.source
+		: await fetchPack(manifest.pack.source, { revision: manifest.pack.revision });
 	const pack = await readPack(path, { name: manifest.name });
 
 	if (!follows(pack.kind, manifest.pack.source)) {

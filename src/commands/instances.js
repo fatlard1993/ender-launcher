@@ -28,6 +28,7 @@ const instanceSummary = (manifest, config) => ({
 	gameDir: manifest.gameDir,
 	account: manifest.account,
 	active: manifest.name === config.activeInstance,
+	...(manifest.pack ? { pack: { source: manifest.pack.source, revision: manifest.pack.revision ?? null } } : {}),
 });
 
 export const ls = async ({ flags = {} } = {}) => {

@@ -10,6 +10,7 @@ Each release's notes, newest first. A release is published with its section here
 
 ### Packs
 
+- An instance following a pack in a gist or a GitHub repository can hold any version the pack has been until its player is ready to move on, from the gist's revisions or the commits that changed the repository's ender pack, packwiz pack or CurseForge manifest: `ender revision` lists the versions, newest first, with the Minecraft version each plays on; `ender revision <id>` holds one, and every update and launch keeps to it; `ender revision latest` follows the newest again. Going back to an older Minecraft warns that a world already played on the newer one may not open. The instances page in `ender web` lists them under Pack versions, with the one played marked.
 - An instance a pack moves to another Minecraft version stays on the version it was on when its mods cannot move with it, and says so; the next update that can bring them moves it. The move used to stand while the mods stayed behind, so the launch that followed started the new game with every old mod, and it refused them all.
 
 ## 0.4.6

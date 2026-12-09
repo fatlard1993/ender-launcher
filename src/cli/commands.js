@@ -305,6 +305,17 @@ export const commands = {
 		run: modCommands.follow,
 	},
 
+	revision: {
+		summary:
+			"List the versions of the pack an instance follows, from its gist or repository, or hold one until you're ready to move on",
+		usage: 'ender revision [<revision> | latest] [--instance name]',
+		flags: {
+			...instanceFlag,
+			...depsFlag,
+			json: { type: 'boolean', description: 'List the versions as JSON' },
+		},
+		run: modCommands.revision,
+	},
 	server: {
 		summary: 'Server instance management',
 		usage: 'ender server <provision|start|offline|status>',

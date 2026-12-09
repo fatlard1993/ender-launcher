@@ -367,6 +367,31 @@ describe('ender web', () => {
 		}
 	});
 
+	test('holds a pack at one of its versions, or follows its newest, only by a revision id, as a job on its instance', async () => {
+		const { jobs, started } = await fakeJobs(0);
+		const api = webApi({ jobs });
+		const post = body =>
+			api(request('/api/instances/family/revision', { method: 'POST', origin: ORIGIN, body: JSON.stringify(body) }));
+
+		for (const bad of [
+			{},
+			{ revision: 'abc' },
+			{ revision: 'abc1234 --instance x' },
+			{ revision: '-h' },
+			{ revision: 'LATEST' },
+		]) {
+			expect((await post(bad)).status).toBe(400);
+		}
+
+		for (const revision of ['abc1234', 'latest'])
+			await jobs.get((await (await post({ revision })).json()).job.id).finished;
+
+		expect(started).toEqual([
+			['revision', 'abc1234', '--instance', 'family'],
+			['revision', 'latest', '--instance', 'family'],
+		]);
+	});
+
 	test('turns an optional entry on or off only by a key ender lists, as a job on its instance', async () => {
 		const { jobs, started } = await fakeJobs(0);
 		const api = webApi({ jobs });
@@ -569,6 +594,7 @@ describe('ender web', () => {
 			['POST', '/api/instances/family/launch', { update: true }],
 			['POST', '/api/instances/family/gist', {}],
 			['POST', '/api/instances/family/optional', { key: 'modrinth:zoom', on: true }],
+			['POST', '/api/instances/family/revision', { revision: 'latest' }],
 			['PUT', '/api/instances/family/player', { player: 'Steve' }],
 			['DELETE', '/api/instances/family', {}],
 			['POST', '/api/import', { source: 'gist:a1db98319884288ad3d83a0db854291f' }],

@@ -29,7 +29,7 @@ import { done, fail, info, paint, plural, step, warn } from '../out';
 import { paths } from '../paths';
 import { KINDS, reportAssets, syncAssets } from '../mods/assets';
 import { parseModSpec, refineModSpec, specFor, targetInstance } from './context';
-import { isRemote, refreshFromPack, sourceOf } from './packSource';
+import { isRemote, packRevisions, refreshFromPack, sourceOf } from './packSource';
 
 /** The sources that resolve through the index. */
 const INDEXED = new Set(['github', 'codeberg', 'gitlab', 'index']);
@@ -399,6 +399,14 @@ export const updateInstance = async (manifest, config, { targeted, flags = {} } 
 			(files?.written.length ?? 0) +
 			(servers ? servers.added.length + servers.removed.length : 0);
 
+		if (manifest.pack.revision) {
+			info(
+				paint.dim(
+					`  holds the pack at ${manifest.pack.revision.slice(0, 7)}; "ender revision" lists newer versions, "ender revision latest" follows the newest`,
+				),
+			);
+		}
+
 		if (moved) info(`  the pack moved to ${paint.green(moved)}`);
 		for (const key of added) info(`  ${paint.green('+')} ${key}`);
 		for (const key of dropped) info(`  ${paint.red('-')} ${key}`);
@@ -440,10 +448,11 @@ export const updateInstance = async (manifest, config, { targeted, flags = {} } 
 };
 
 /** What an update says it did. */
-export const updatedLine = ({ changed, current }) => {
+export const updatedLine = ({ changed, current }, { held = false } = {}) => {
 	if (current) return 'Everything was already current';
+	if (changed.length > 0) return `${plural(changed.length, 'mod')} updated`;
 
-	return changed.length > 0 ? `${plural(changed.length, 'mod')} updated` : "Updated to the pack's newest list";
+	return held ? 'Updated to the version of the pack it holds' : "Updated to the pack's newest list";
 };
 
 export const update = async ({ positionals, flags }) => {
@@ -460,7 +469,7 @@ export const update = async ({ positionals, flags }) => {
 			: undefined;
 	const result = await updateInstance(manifest, config, { targeted, flags });
 
-	done(updatedLine(result));
+	done(updatedLine(result, { held: Boolean(manifest.pack?.revision) }));
 
 	return result.failures.length > 0 ? 1 : 0;
 };
@@ -478,7 +487,7 @@ export const updateBeforeStart = async (manifest, config, flags) => {
 		if (result.failures.length > 0) {
 			warn(`${plural(result.failures.length, 'mod')} did not update; ${going} with what is installed`);
 		} else {
-			done(updatedLine(result));
+			done(updatedLine(result, { held: Boolean(manifest.pack?.revision) }));
 		}
 	} catch (error) {
 		warn(`The update did not run (${error.message}); ${going} with what is installed`);
@@ -532,7 +541,114 @@ export const follow = async ({ positionals, flags }) => {
 		info(`  ${paint.red('-')} ${key} ${paint.dim('(chosen here, and not in the pack)')}`);
 	}
 
-	done(updatedLine(result));
+	done(updatedLine(result, { held: Boolean(manifest.pack?.revision) }));
+
+	return result.failures.length > 0 ? 1 : 0;
+};
+
+const REVISION_USAGE = 'ender revision [<revision> | latest] [--instance name]';
+
+const localDay = at => (at ? new Date(at).toLocaleDateString('en-CA') : '');
+
+/** One revision as a line: its id, the day it was saved here, and what it plays on. */
+const revisionLine = (found, marks) =>
+	[
+		found.revision.slice(0, 7),
+		localDay(found.at),
+		found.unreadable
+			? paint.dim('unreadable')
+			: `Minecraft ${found.minecraft}${found.version ? `, pack ${found.version}` : ''}${found.mods === undefined ? '' : `, ${plural(found.mods, 'mod')}`}`,
+		marks.length > 0 ? paint.bold(`(${marks.join(', ')})`) : '',
+	]
+		.filter(Boolean)
+		.join('  ');
+
+/**
+ * The versions of the pack an instance follows, from its gist or repository, and which it plays: the newest, or one held until the player is
+ * ready to move on. Holding one syncs the instance to it; `latest` follows the newest again.
+ */
+export const revision = async ({ positionals, flags }) => {
+	const [wanted] = positionals;
+	const { manifest, config } = await targetInstance(flags.instance);
+	const listing = manifest.pack ? packRevisions(manifest.pack.source) : undefined;
+
+	if (listing === undefined) {
+		throw new Error(
+			manifest.pack
+				? `${manifest.name} follows ${manifest.pack.source}; only a pack in a gist or a GitHub repository keeps versions to choose between`
+				: `${manifest.name} follows no pack`,
+		);
+	}
+
+	const revisions = await listing;
+	const held = manifest.pack.revision;
+	const playing = held ?? revisions[0]?.revision;
+
+	if (wanted === undefined) {
+		if (flags.json) {
+			info(JSON.stringify({ source: manifest.pack.source, held: held ?? null, revisions }));
+
+			return 0;
+		}
+
+		info(`${paint.bold(manifest.name)} ${held ? 'holds a version of' : 'follows the newest'} ${manifest.pack.source}`);
+
+		for (const found of revisions) {
+			const marks = [
+				...(found.revision === revisions[0].revision ? ['newest'] : []),
+				...(found.revision === playing ? [held ? 'held' : 'playing'] : []),
+			];
+
+			info(`  ${revisionLine(found, marks)}`);
+		}
+
+		if (held && !revisions.some(found => found.revision === held))
+			info(`  ${held.slice(0, 7)}  ${paint.bold('(held, older than the versions listed)')}`);
+
+		return 0;
+	}
+
+	if (wanted === 'latest') {
+		if (!held) {
+			done(`${manifest.name} already follows the newest version of its pack`);
+
+			return 0;
+		}
+
+		delete manifest.pack.revision;
+		step(`${manifest.name} follows the newest version of its pack again`);
+	} else {
+		const matching = /^[0-9a-f]{7,40}$/.test(wanted)
+			? revisions.filter(found => found.revision.startsWith(wanted))
+			: [];
+
+		if (matching.length !== 1) {
+			throw new Error(
+				`${wanted} is ${matching.length > 1 ? 'more than one' : 'none'} of the versions "ender revision" lists; ${REVISION_USAGE}`,
+			);
+		}
+
+		const [chosen] = matching;
+
+		if (chosen.unreadable) throw new Error(`Version ${wanted} of the pack could not be read`);
+
+		manifest.pack.revision = chosen.revision;
+		step(`${manifest.name} holds the pack as it was on ${localDay(chosen.at)}: Minecraft ${chosen.minecraft}`);
+
+		if (chosen.minecraft.localeCompare(manifest.minecraft, 'en', { numeric: true }) < 0) {
+			warn(
+				`That takes ${manifest.name} back from Minecraft ${manifest.minecraft} to ${chosen.minecraft}: a world already played on ${manifest.minecraft} may not open on ${chosen.minecraft}, so Minecraft offers to back it up first`,
+			);
+		}
+	}
+
+	const result = await updateInstance(manifest, config, { flags });
+
+	done(
+		manifest.pack.revision
+			? `${manifest.name} plays its pack as it was on ${localDay(revisions.find(found => found.revision === manifest.pack.revision)?.at)}, on Minecraft ${manifest.minecraft}`
+			: `${manifest.name} plays the newest version of its pack, on Minecraft ${manifest.minecraft}`,
+	);
 
 	return result.failures.length > 0 ? 1 : 0;
 };
