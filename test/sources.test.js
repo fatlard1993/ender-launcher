@@ -472,9 +472,13 @@ describe('CurseForge with a key', () => {
 
 describe('GitHub releases, for a repository the index has not crawled', () => {
 	let index;
+	let bare;
 
 	beforeAll(async () => {
 		index = await mkdtemp(join(tmpdir(), 'ender-no-index-'));
+		bare = await Bun.file(
+			await jar(index, { 'fabric.mod.json': JSON.stringify({ schemaVersion: 1, id: 'm', version: '1.0' }) }),
+		).arrayBuffer();
 	});
 
 	afterAll(async () => {
@@ -525,7 +529,10 @@ describe('GitHub releases, for a repository the index has not crawled', () => {
 
 	test('takes the newest release that is neither a draft nor without a jar, its plain jar checked by the digest GitHub lists', async () => {
 		await withFetch(
-			url => (url === 'https://api.github.com/repos/a/m/releases?per_page=30' ? json(releases) : undefined),
+			url => {
+				if (url === 'https://api.github.com/repos/a/m/releases?per_page=30') return json(releases);
+				if (url.startsWith('https://github.com/a/m/releases/download/')) return new Response(bare);
+			},
 			async asked => {
 				const resolved = await github.resolve({ source: 'github', id: 'a/m' }, context());
 
@@ -542,6 +549,7 @@ describe('GitHub releases, for a repository the index has not crawled', () => {
 						size: 4096,
 					},
 					dependencies: [],
+					unplaced: [],
 				});
 				expect(
 					(await github.resolve({ source: 'github', id: 'a/m' }, context({ allowPrerelease: true }))).version,
@@ -552,14 +560,19 @@ describe('GitHub releases, for a repository the index has not crawled', () => {
 
 	test('a pinned tag is asked for as itself, as one path segment', async () => {
 		await withFetch(
-			url =>
-				url === 'https://api.github.com/repos/a/m/releases/tags/v1.0%2Bmc26.3'
-					? json({ tag_name: 'v1.0+mc26.3', assets: [asset('m-1.0+mc26.3.jar')] })
-					: undefined,
+			url => {
+				if (url === 'https://api.github.com/repos/a/m/releases/tags/v1.0%2Bmc26.3') {
+					return json({ tag_name: 'v1.0+mc26.3', assets: [asset('m-1.0+mc26.3.jar')] });
+				}
+				if (url.startsWith('https://github.com/a/m/releases/download/')) return new Response(bare);
+			},
 			async asked => {
 				const resolved = await github.resolve({ source: 'github', id: 'a/m', version: 'v1.0+mc26.3' }, context());
 
-				expect(asked).toHaveLength(1);
+				expect(asked.map(request => request.url)).toEqual([
+					'https://api.github.com/repos/a/m/releases/tags/v1.0%2Bmc26.3',
+					'https://github.com/a/m/releases/download/x/m-1.0+mc26.3.jar',
+				]);
 				expect(resolved.file).toEqual({
 					filename: 'm-1.0+mc26.3.jar',
 					url: 'https://github.com/a/m/releases/download/x/m-1.0+mc26.3.jar',
@@ -568,6 +581,56 @@ describe('GitHub releases, for a repository the index has not crawled', () => {
 				});
 			},
 		);
+	});
+
+	test("a release from today brings what its jar requires, placed by the index's providers, and says what it cannot place", async () => {
+		const published = await mkdtemp(join(tmpdir(), 'ender-providers-'));
+		const requiring = await Bun.file(
+			await jar(published, {
+				'fabric.mod.json': JSON.stringify({
+					schemaVersion: 1,
+					id: 'm',
+					version: '2.0',
+					depends: { fabricloader: '>=0.20.1', minecraft: '~26.4', pandorical: '>=15', 'fabric-api': '*', 'no-such-lib': '*' },
+				}),
+			}),
+		).arrayBuffer();
+
+		await Bun.write(
+			join(published, 'providers.json'),
+			JSON.stringify({
+				repositories: [
+					{ host: 'github', repo: 'a/pandorical', stars: 50, targets: [{ loader: 'fabric', minecraft: '~26.4' }] },
+					{ host: 'github', repo: 'FabricMC/fabric-api', stars: 500, targets: [{ loader: 'fabric', minecraft: '~26.4' }] },
+				],
+				ids: { pandorical: [0], 'fabric-api': [1] },
+			}),
+		);
+
+		try {
+			await withFetch(
+				url => {
+					if (url === 'https://api.github.com/repos/a/m/releases?per_page=30') {
+						return json([{ tag_name: 'v2.0', draft: false, prerelease: false, assets: [asset('m-2.0.jar')] }]);
+					}
+					if (url.startsWith('https://github.com/a/m/releases/download/')) return new Response(requiring);
+				},
+				async () => {
+					const resolved = await github.resolve(
+						{ source: 'github', id: 'a/m' },
+						context({ minecraft: '26.4', index: published }),
+					);
+
+					expect(resolved.dependencies).toEqual([
+						{ source: 'github', id: 'a/pandorical' },
+						{ source: 'github', id: 'FabricMC/fabric-api' },
+					]);
+					expect(resolved.unplaced.map(item => item.modId)).toEqual(['no-such-lib']);
+				},
+			);
+		} finally {
+			await rm(published, { recursive: true, force: true });
+		}
 	});
 
 	test('says when no release carries a jar, when a release carries no mod jar, and when the jar names another game', async () => {

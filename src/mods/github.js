@@ -1,7 +1,8 @@
-import { checksumOf, fetchJson } from '../download';
+import { checksumOf, fetchJson, fetchWithRetry } from '../download';
 import { detail } from '../out';
 import * as catalog from './catalog';
-import { resolveFromRecord, resolveFromSource } from './indexed';
+import { dependenciesOf, resolveFromRecord, resolveFromSource } from './indexed';
+import { modsOf } from './metadata';
 import { chooseAsset, nameFits, pickBuild } from './pick';
 
 export { chooseAsset } from './pick';
@@ -104,7 +105,16 @@ const elsewhere = entry => {
 	return `For Modrinth write mr:${slug}, for CurseForge cf:${slug}.`;
 };
 
-const resolveFromApi = async (entry, { minecraft, loader, githubToken, allowPrerelease, judged = new Set() } = {}) => {
+/** What a jar the index has not read requires, read from the jar itself, so a release from today brings its dependencies too. */
+const requiredBy = async (entry, url, context) => {
+	const bytes = Buffer.from(await (await fetchWithRetry(url)).arrayBuffer());
+	const mods = modsOf(bytes).filter(mod => catalog.loaderFits(mod.loader, context.loader));
+
+	return dependenciesOf({ ...entry, source: id }, mods, context);
+};
+
+const resolveFromApi = async (entry, context = {}) => {
+	const { minecraft, loader, githubToken, allowPrerelease, judged = new Set() } = context;
 	const release = await releaseFor(entry, githubToken, allowPrerelease, judged);
 
 	if (release === undefined && judged.size > 0) {
@@ -145,7 +155,7 @@ const resolveFromApi = async (entry, { minecraft, loader, githubToken, allowPrer
 			checksum: checksumOf(asset.digest),
 			size: asset.size,
 		},
-		dependencies: [],
+		...(await requiredBy(entry, asset.browser_download_url, context)),
 	};
 };
 

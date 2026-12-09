@@ -18,7 +18,7 @@ const live = asset => asset.error === undefined && asset.gone === undefined;
  * The repositories a jar's required mods come from, by the index, on whichever host. A required id it cannot place is
  * kept as `unplaced` with whoever claims it, for the caller to refuse or report; never dropped.
  */
-const dependenciesOf = async (entry, mods, context) => {
+export const dependenciesOf = async (entry, mods, context) => {
 	const required = catalog.requiredIds(mods);
 
 	if (required.length === 0) return { dependencies: [], unplaced: [] };
