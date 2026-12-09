@@ -9,6 +9,7 @@ import * as curseforge from '../src/mods/curseforge';
 import * as github from '../src/mods/github';
 import * as modrinth from '../src/mods/modrinth';
 import { withFetch } from './fetch';
+import { jar } from './jars';
 
 const json = (body, status = 200) => Response.json(body, { status });
 
@@ -139,6 +140,117 @@ describe('Modrinth', () => {
 				expect(hits[0]).toMatchObject({ source: 'modrinth', id: 'sodium', name: 'Sodium', downloads: 5 });
 			},
 		);
+	});
+});
+
+describe('Modrinth, for a build its jar declares for the instance but Modrinth does not tag', () => {
+	let directory;
+	const jars = {};
+
+	beforeAll(async () => {
+		directory = await mkdtemp(join(tmpdir(), 'ender-modrinth-declared-'));
+
+		const fabricJar = range =>
+			jar(directory, {
+				'fabric.mod.json': JSON.stringify({
+					schemaVersion: 1,
+					id: 'ferritecore',
+					version: '9.0.0',
+					depends: range ? { minecraft: range } : {},
+				}),
+			});
+
+		jars.wide = await Bun.file(await fabricJar('>=26.1 <27')).arrayBuffer();
+		jars.narrow = await Bun.file(await fabricJar('~26.3')).arrayBuffer();
+		jars.silent = await Bun.file(await fabricJar()).arrayBuffer();
+	});
+
+	afterAll(() => rm(directory, { recursive: true, force: true }));
+
+	const build = (id, published, url, type = 'release') => ({
+		id,
+		version_number: id,
+		name: `FerriteCore ${id}`,
+		version_type: type,
+		date_published: published,
+		files: [{ primary: true, filename: `${id}.jar`, url, size: 1, hashes: {} }],
+		dependencies: [],
+	});
+
+	// Tagged for 26.3 alone: the instance's tag finds nothing, and the loader's list finds these
+	const answer = builds => url => {
+		if (url.includes('game_versions')) return json([]);
+		if (url.includes('/project/')) return json(builds);
+
+		return new Response(jars[url.split('/').pop()]);
+	};
+
+	test('takes the newest release whose jar declares the version, reading only as many jars as it needs', async () => {
+		const builds = [
+			build('9.0.0', '2026-03-24T00:00:00Z', 'https://cdn/wide'),
+			build('8.0.0', '2026-01-01T00:00:00Z', 'https://cdn/narrow'),
+		];
+
+		await withFetch(answer(builds), async asked => {
+			const resolved = await modrinth.resolve({ id: 'ferrite-core' }, { minecraft: '26.4', loader: 'fabric' });
+
+			expect(resolved.version).toBe('9.0.0');
+			expect(resolved.file.url).toBe('https://cdn/wide');
+			expect(asked.map(request => request.url)).toEqual([
+				'https://api.modrinth.com/v2/project/ferrite-core/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%2226.4%22%5D',
+				'https://api.modrinth.com/v2/project/ferrite-core/version?loaders=%5B%22fabric%22%5D',
+				'https://cdn/wide',
+			]);
+		});
+	});
+
+	test('passes over a jar declaring another version, and one declaring none, to an older one that fits', async () => {
+		const builds = [
+			build('9.1.0', '2026-05-01T00:00:00Z', 'https://cdn/narrow'),
+			build('9.0.5', '2026-04-01T00:00:00Z', 'https://cdn/silent'),
+			build('9.0.0', '2026-03-24T00:00:00Z', 'https://cdn/wide'),
+		];
+
+		await withFetch(answer(builds), async () => {
+			expect((await modrinth.resolve({ id: 'ferrite-core' }, { minecraft: '26.4', loader: 'fabric' })).version).toBe(
+				'9.0.0',
+			);
+		});
+	});
+
+	test('still says it has no build when no jar declares the version, and keeps a pin to the build it names', async () => {
+		const builds = [
+			build('9.0.0', '2026-03-24T00:00:00Z', 'https://cdn/wide'),
+			build('8.0.0', '2026-01-01T00:00:00Z', 'https://cdn/narrow'),
+		];
+
+		await withFetch(answer(builds), async () => {
+			await expect(modrinth.resolve({ id: 'ferrite-core' }, { minecraft: '27.1', loader: 'fabric' })).rejects.toThrow(
+				'modrinth:ferrite-core has no build for Minecraft 27.1 on fabric',
+			);
+			await expect(
+				modrinth.resolve({ id: 'ferrite-core', version: '8.0.0' }, { minecraft: '26.4', loader: 'fabric' }),
+			).rejects.toThrow('modrinth:ferrite-core has no build for Minecraft 26.4 on fabric');
+			expect(
+				(await modrinth.resolve({ id: 'ferrite-core', version: '9.0.0' }, { minecraft: '26.4', loader: 'fabric' }))
+					.version,
+			).toBe('9.0.0');
+		});
+	});
+
+	test('a beta that declares the version is passed over for a release unless prereleases are allowed', async () => {
+		const builds = [
+			build('10.0.0-beta', '2026-06-01T00:00:00Z', 'https://cdn/wide', 'beta'),
+			build('9.0.0', '2026-03-24T00:00:00Z', 'https://cdn/wide'),
+		];
+		const context = { minecraft: '26.4', loader: 'fabric' };
+
+		await withFetch(answer(builds), async () => {
+			expect((await modrinth.resolve({ id: 'ferrite-core' }, context)).version).toBe('9.0.0');
+			expect((await modrinth.resolve({ id: 'ferrite-core' }, { ...context, allowPrerelease: true })).version).toBe(
+				'10.0.0-beta',
+			);
+		});
 	});
 });
 

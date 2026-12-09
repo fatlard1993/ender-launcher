@@ -112,7 +112,9 @@ const quilt = (json, bundled = {}) => {
 		environment: environmentOf(json.minecraft?.environment),
 		depends: depends.filter(dependency => !dependency.optional).map(dependency => dependency.id),
 		...needs(
-			depends.filter(dependency => !dependency.optional).map(dependency => [dependency.id, rangeOf(dependency.versions)]),
+			depends
+				.filter(dependency => !dependency.optional)
+				.map(dependency => [dependency.id, rangeOf(dependency.versions)]),
 		),
 		provides: [...(loader.provides ?? []).map(provided => provided.id ?? provided), ...Object.keys(bundled)],
 		...(Object.keys(bundled).length > 0 ? { bundled } : {}),
@@ -225,10 +227,13 @@ const toml = (source, loader, manifest) => {
  * The mods a built jar says it holds. Read from the jar rather than the source tree, because only the
  * build has filled in the version and the game versions it supports.
  */
-export const readMods = async jar => {
+export const readMods = async jar => modsOf(Buffer.from(await Bun.file(jar).arrayBuffer()));
+
+/** The mods a jar's bytes say it holds, for a jar read over the network rather than from disk. */
+export const modsOf = bytes => {
 	const files = new Map();
 
-	for (const entry of zipEntries(Buffer.from(await Bun.file(jar).arrayBuffer()))) {
+	for (const entry of zipEntries(bytes)) {
 		if (!files.has(entry.name)) files.set(entry.name, entry);
 	}
 
