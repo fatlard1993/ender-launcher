@@ -2,6 +2,13 @@
 
 Each release's notes, newest first. A release is published with its section here as its notes.
 
+## 0.4.6
+
+### Requirements
+
+- A GitHub mod released since the index last crawled brings the mods its jar requires. Such a release is read from GitHub directly, and its jar is now read for what it requires, placed as an indexed one's are, and an id nothing provides is reported. It came with nothing before, so mods released the day of a Minecraft update installed without the library or API they need, and the game stopped at missing mods.
+- A Modrinth mod whose jar declares the instance's Minecraft version installs even when Modrinth has not tagged it for that version. When no build is tagged for it, up to three of the loader's newest builds are read, and the first whose jar declares the version is taken. FerriteCore 9.0.0 declares `>=26.1 <27` but was tagged only up to 26.3, so a 26.4 instance refused it.
+
 ## 0.4.5
 
 ### Loaders
