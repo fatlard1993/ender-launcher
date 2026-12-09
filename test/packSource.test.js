@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 
 import { zipped } from './jars';
 
@@ -96,6 +96,50 @@ describe('updating from a pack', () => {
 
 		expect(moved.moved).toBe('Minecraft 1.21.4, vanilla');
 		expect(manifest.minecraft).toBe('1.21.4');
+	});
+
+	test('a pack that moves the instance, whose mods then cannot move with it, leaves it on the version its mods are for', async () => {
+		const { updateInstance } = await import('../src/commands/mods');
+		const mods = await import('../src/mods');
+		const instances = await import('../src/instance');
+		const file = join(home, 'moving.pack.json');
+		const manifest = {
+			name: 'moving',
+			type: 'client',
+			minecraft: '26.3',
+			loader: { type: 'fabric', version: '0.20.1' },
+			gameDir: join(home, 'moving'),
+			mods: [{ source: 'modrinth', id: 'ferrite-core' }],
+			pack: { source: file, mods: ['modrinth:ferrite-core'] },
+		};
+
+		await write(file, { minecraft: '26.4', loader: 'fabric', loaderVersion: '0.20.1', mods: ['mr:ferrite-core'] });
+		await instances.write(manifest);
+
+		const sync = spyOn(mods, 'syncMods').mockImplementation(async () => {
+			throw new Error('modrinth:ferrite-core has no build for Minecraft 26.4');
+		});
+
+		try {
+			await expect(updateInstance(manifest, {})).rejects.toThrow(
+				'modrinth:ferrite-core has no build for Minecraft 26.4; moving stays on Minecraft 26.3 until its mods can move to Minecraft 26.4',
+			);
+			expect(manifest.minecraft).toBe('26.3');
+			expect((await instances.read('moving')).minecraft).toBe('26.3');
+
+			// Once they can, it moves
+			sync.mockImplementation(async () => ({
+				lock: { mods: [] },
+				resolved: [],
+				removed: [],
+				unmanaged: [],
+				failures: [],
+			}));
+			await updateInstance(manifest, {});
+			expect((await instances.read('moving')).minecraft).toBe('26.4');
+		} finally {
+			sync.mockRestore();
+		}
 	});
 
 	test("moves to a loader the pack pins, follows its memory until a player sets their own, and keeps a player's choices", async () => {

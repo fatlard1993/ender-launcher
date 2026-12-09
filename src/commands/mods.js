@@ -354,11 +354,38 @@ export const readAhead = (manifest, config) => {
 };
 
 /**
+ * A pack that moved the instance to another game or loader, whose mods then could not be brought along, leaves it where
+ * it was: its mods are still those of the version it was on, and the game refuses to start with them on another.
+ */
+const stayOn = async (before, manifest, error) => {
+	const moved =
+		manifest.minecraft !== before.minecraft ||
+		manifest.loader?.version !== before.loader?.version ||
+		manifest.loader?.type !== before.loader?.type;
+
+	if (moved) {
+		const to = `Minecraft ${manifest.minecraft}`;
+
+		manifest.minecraft = before.minecraft;
+		manifest.loader = before.loader;
+		await instances.write(manifest);
+
+		throw new Error(
+			`${error.message}; ${manifest.name} stays on Minecraft ${before.minecraft} until its mods can move to ${to}`,
+			{ cause: error },
+		);
+	}
+
+	throw error;
+};
+
+/**
  * Bring an instance's mods to the newest builds that fit: a pack-made instance first takes its pack's newest word, and
  * the pins released are those set beside the pack, never the pack's own, or `targeted` alone when given.
  */
 export const updateInstance = async (manifest, config, { targeted, flags = {} } = {}) => {
 	let packChanges = 0;
+	const before = { minecraft: manifest.minecraft, loader: manifest.loader };
 
 	readAhead(manifest, config);
 
@@ -395,11 +422,19 @@ export const updateInstance = async (manifest, config, { targeted, flags = {} } 
 
 	step(`Updating ${manifest.name}${unpinned > 0 ? ` (${plural(unpinned, 'pin')} released)` : ''}`);
 
-	const before = new Map((await instances.readLock(manifest.name)).mods.map(mod => [mod.key, mod.version]));
-	const { lock, failures } = await syncInstance(manifest, config, { withDependencies: flags.deps !== false, flags });
-	const changed = lock.mods.filter(mod => before.get(mod.key) !== undefined && before.get(mod.key) !== mod.version);
+	const versions = new Map((await instances.readLock(manifest.name)).mods.map(mod => [mod.key, mod.version]));
+	let synced;
 
-	for (const mod of changed) info(`  ${mod.name} ${paint.dim(before.get(mod.key))} -> ${paint.green(mod.version)}`);
+	try {
+		synced = await syncInstance(manifest, config, { withDependencies: flags.deps !== false, flags });
+	} catch (error) {
+		await stayOn(before, manifest, error);
+	}
+
+	const { lock, failures } = synced;
+	const changed = lock.mods.filter(mod => versions.get(mod.key) !== undefined && versions.get(mod.key) !== mod.version);
+
+	for (const mod of changed) info(`  ${mod.name} ${paint.dim(versions.get(mod.key))} -> ${paint.green(mod.version)}`);
 
 	return { changed, failures, current: changed.length === 0 && packChanges === 0 };
 };
