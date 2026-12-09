@@ -9,6 +9,7 @@ import { resolvePlan } from '../meta/resolve';
 import { desktopNotifier } from '../notify';
 import { done, fail, info, paint, step, warn } from '../out';
 import { AlreadyRunning, claimLaunch, raiseWindow } from '../running';
+import { relaunch, UPGRADED, upgradeBeforeLaunch } from '../selfUpdate';
 import { settingsFor, targetInstance } from './context';
 import { updateBeforeStart } from './mods';
 import { provisionServer, startServer } from './serve';
@@ -75,6 +76,10 @@ export const install = async ({ positionals, flags }) => {
 
 export const play = async ({ positionals, flags }) => {
 	const { manifest, config } = await targetInstance(flags.instance ?? positionals[0]);
+
+	if (config.upgradeOnLaunch && !flags.dryRun && !process.env[UPGRADED] && (await upgradeBeforeLaunch())) {
+		return relaunch();
+	}
 
 	if (manifest.type === 'server') return startServer(manifest, config, flags);
 

@@ -18,6 +18,7 @@ const defaults = {
 	memory: { min: 512, max: 4096 },
 	manageJava: true,
 	prerelease: false,
+	upgradeOnLaunch: false,
 };
 
 /** A config from ender 0.3 or before, as this ender keeps one: the repositories allowed to build were a list. */
