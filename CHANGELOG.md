@@ -2,6 +2,16 @@
 
 Each release's notes, newest first. A release is published with its section here as its notes.
 
+## 0.4.7
+
+### Launching
+
+- `ender config upgradeOnLaunch true` has ender bring itself up to date before each launch, then launch on the new code. A release binary is replaced by the newest release, checked as `ender upgrade` checks it; a checkout is fast-forwarded to its remote and installed. Offline, or with a checkout that has commits of its own, it launches as it is. Off by default. A pack can move to a Minecraft version only a newer ender can fit its mods to, and a player who had not upgraded launched into a game that refused its mods.
+
+### Packs
+
+- An instance a pack moves to another Minecraft version stays on the version it was on when its mods cannot move with it, and says so; the next update that can bring them moves it. The move used to stand while the mods stayed behind, so the launch that followed started the new game with every old mod, and it refused them all.
+
 ## 0.4.6
 
 ### Requirements
