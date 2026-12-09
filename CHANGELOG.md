@@ -2,6 +2,12 @@
 
 Each release's notes, newest first. A release is published with its section here as its notes.
 
+## 0.4.8
+
+### Web
+
+- The instances page in `ender web` has the Pack versions list 0.4.7 describes: 0.4.7's release was built with the page from just before it.
+
 ## 0.4.7
 
 ### Launching
