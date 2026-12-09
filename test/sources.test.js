@@ -591,7 +591,13 @@ describe('GitHub releases, for a repository the index has not crawled', () => {
 					schemaVersion: 1,
 					id: 'm',
 					version: '2.0',
-					depends: { fabricloader: '>=0.20.1', minecraft: '~26.4', pandorical: '>=15', 'fabric-api': '*', 'no-such-lib': '*' },
+					depends: {
+						fabricloader: '>=0.20.1',
+						minecraft: '~26.4',
+						pandorical: '>=15',
+						'fabric-api': '*',
+						'no-such-lib': '*',
+					},
 				}),
 			}),
 		).arrayBuffer();
@@ -601,7 +607,12 @@ describe('GitHub releases, for a repository the index has not crawled', () => {
 			JSON.stringify({
 				repositories: [
 					{ host: 'github', repo: 'a/pandorical', stars: 50, targets: [{ loader: 'fabric', minecraft: '~26.4' }] },
-					{ host: 'github', repo: 'FabricMC/fabric-api', stars: 500, targets: [{ loader: 'fabric', minecraft: '~26.4' }] },
+					{
+						host: 'github',
+						repo: 'FabricMC/fabric-api',
+						stars: 500,
+						targets: [{ loader: 'fabric', minecraft: '~26.4' }],
+					},
 				],
 				ids: { pandorical: [0], 'fabric-api': [1] },
 			}),
