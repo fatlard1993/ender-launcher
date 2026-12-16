@@ -7,7 +7,7 @@ import * as instances from '../instance';
 import { fromPrism, identifyMods } from '../instance/import';
 import { packFrom } from '../instance/enderPack';
 import { mrpackFrom } from '../instance/mrpack';
-import { leftOutLine, readPack, recordOverrides, unpackInto } from '../instance/pack';
+import { layReadme, leftOutLine, readPack, recordOverrides, unpackInto } from '../instance/pack';
 import { placeServers, serversIn } from '../instance/servers';
 import { entryKey, resolveAll, takeChosen } from '../mods';
 import { resolveVersionId } from '../meta/mojang';
@@ -423,6 +423,11 @@ const importPack = async (path, flags, target = path) => {
 	});
 
 	const written = await unpackInto(path, pack, manifest.gameDir);
+
+	if ((await layReadme(path, manifest.gameDir)).laid && manifest.pack) {
+		manifest.pack.readme = true;
+		await instances.write(manifest);
+	}
 	const left = leftOutLine(pack.leftOut ?? []);
 
 	if (left) info(paint.dim(`  ${left}`));

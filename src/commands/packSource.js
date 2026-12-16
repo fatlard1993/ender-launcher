@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, rm } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 
 import { readConfig } from '../config';
@@ -8,7 +8,7 @@ import { ENDER_PACK } from '../instance/enderPack';
 import { identifyMods } from '../instance/import';
 import { CURSEFORGE_INSTANCE } from '../instance/curseforgeInstance';
 import { CURSEFORGE_MANIFEST } from '../instance/curseforgeManifest';
-import { detectPack, readPack, updateOverrides } from '../instance/pack';
+import { detectPack, layReadme, readPack, readmeBeside, updateOverrides } from '../instance/pack';
 import { placeServers } from '../instance/servers';
 import { LOADER_SERVICES } from '../meta/resolve';
 import { entryKey } from '../mods';
@@ -111,12 +111,17 @@ const packFileOf = (gist, id) => {
 const gistPack = async (id, revision) => {
 	step(`Reading gist ${id}${revision ? ` at ${revision.slice(0, 7)}` : ''}`);
 
-	const file = packFileOf(await readGist(id, revision), id);
-	const content = file.truncated ? await (await fetchWithRetry(file.raw_url)).text() : file.content;
+	const gist = await readGist(id, revision);
+	const file = packFileOf(gist, id);
+	const textOf = async found => (found.truncated ? await (await fetchWithRetry(found.raw_url)).text() : found.content);
 	const path = join(paths.cache, 'packs', `gist-${id}${revision ? `-${revision}` : ''}.json`);
+	const readme = Object.values(gist.files ?? {}).find(found => found.filename === 'README.md');
 
 	await mkdir(join(paths.cache, 'packs'), { recursive: true });
-	await Bun.write(path, content);
+	await Bun.write(path, await textOf(file));
+
+	if (readme) await Bun.write(readmeBeside(path), await textOf(readme));
+	else await rm(readmeBeside(path), { force: true });
 
 	return path;
 };
@@ -487,17 +492,26 @@ export const refreshFromPack = async (manifest, config) => {
 		if (files.written.length > 0 || files.kept.length > 0) changes.files = { written: files.written, kept: files.kept };
 	}
 
+	const readme = manifest.gameDir ? await layReadme(path, manifest.gameDir, { laid: manifest.pack.readme }) : undefined;
+
+	if (readme?.changed) {
+		changes.files ??= { written: [], kept: [] };
+		changes.files.written.push('README.md');
+	}
+
 	const servers = await placeServers(manifest.gameDir, pack.servers ?? [], { before: manifest.pack.servers ?? [] });
 
 	if (servers.added.length > 0 || servers.removed.length > 0) changes.servers = servers;
 
-	const { version: _version, author: _author, memory: _memory, servers: _servers, ...followed } = manifest.pack;
+	const { version: _version, author: _author, memory: _memory, servers: _servers, readme: _readme, ...followed } =
+		manifest.pack;
 
 	manifest.pack = {
 		...followed,
 		mods: [...named.keys()],
 		...Object.fromEntries(Object.entries(about).filter(([, value]) => value !== undefined)),
 		...(pack.servers?.length > 0 ? { servers: pack.servers.map(server => server.address) } : {}),
+		...(readme?.laid ? { readme: true } : {}),
 	};
 
 	await instances.write(manifest);

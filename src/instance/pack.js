@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, rm } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, normalize, relative } from 'node:path';
 
 import { extractArchive, listEntries, readEntry, readEntryJson } from '../archive';
@@ -495,6 +495,38 @@ export const leftOutLine = left => {
 	);
 
 	return `${left.length === 1 ? '1 file' : `${left.length} files`} the pack carries ${left.length === 1 ? 'was' : 'were'} left out, as ender lays down only what the game and its mods read: ${folders.slice(0, 12).join(', ')}${folders.length > 12 ? `, and ${folders.length - 12} more` : ''}`;
+};
+
+/** Where the readme of a pack read as a file alone is kept: beside it, as `pack.md` beside `pack.json`. */
+export const readmeBeside = path => (path.endsWith('.json') ? `${path.slice(0, -'.json'.length)}.md` : undefined);
+
+/**
+ * Lay a pack's readme into the game directory as README.md, at import and at every update: it is the pack's own word,
+ * not a setting a player changes, so the pack's newest copy always wins. A pack that no longer has one takes back the
+ * README.md it laid. Answers whether the pack has laid one, and whether README.md changed.
+ */
+export const layReadme = async (path, gameDir, { laid = false } = {}) => {
+	const beside = readmeBeside(path);
+	const source = beside && Bun.file(beside);
+	const destination = join(gameDir, 'README.md');
+
+	if (source && (await source.exists())) {
+		const text = await source.text();
+		const current = Bun.file(destination);
+
+		if ((await current.exists()) && (await current.text()) === text) return { laid: true, changed: false };
+
+		await mkdir(gameDir, { recursive: true });
+		await Bun.write(destination, text);
+
+		return { laid: true, changed: true };
+	}
+
+	if (!laid) return { laid: false, changed: false };
+
+	await rm(destination, { force: true });
+
+	return { laid: false, changed: true };
 };
 
 /** Lay a pack's own files into the game directory, after the instance has been created. */

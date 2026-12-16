@@ -5,7 +5,16 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 
 import { listEntries, readEntryJson } from '../src/archive';
 import { packFrom, parseEnderPack } from '../src/instance/enderPack';
-import { detectPack, leftOutLine, readPack, recordOverrides, unpackInto, updateOverrides } from '../src/instance/pack';
+import {
+	detectPack,
+	layReadme,
+	leftOutLine,
+	readPack,
+	readmeBeside,
+	recordOverrides,
+	unpackInto,
+	updateOverrides,
+} from '../src/instance/pack';
 import { writeZip } from '../src/zipWriter';
 import { zipped } from './jars';
 
@@ -1068,5 +1077,43 @@ describe("a packwiz pack's bundled jars", () => {
 
 		expect(await unpackInto(path, pack, join(directory, 'ender-jars-game'))).toEqual([]);
 		expect(pack.leftOut).toEqual(['mods/bundled.jar']);
+	});
+});
+
+describe('a pack readme', () => {
+	test('is laid into the game directory as README.md, and its newest copy wins over the last', async () => {
+		const pack = join(directory, 'readme-pack.json');
+		const gameDir = join(directory, 'readme-game');
+
+		await writeFile(pack, '{}');
+		await writeFile(readmeBeside(pack), '# The house\n\nNothing here punishes you for playing.\n');
+
+		expect(await layReadme(pack, gameDir)).toEqual({ laid: true, changed: true });
+		expect(await Bun.file(join(gameDir, 'README.md')).text()).toContain('Nothing here punishes you');
+		expect(await layReadme(pack, gameDir, { laid: true })).toEqual({ laid: true, changed: false });
+
+		await writeFile(readmeBeside(pack), '# The house\n\nWe moved to Minecraft 26.4.\n');
+
+		expect(await layReadme(pack, gameDir, { laid: true })).toEqual({ laid: true, changed: true });
+		expect(await Bun.file(join(gameDir, 'README.md')).text()).toContain('26.4');
+	});
+
+	test('it laid is taken back when the pack drops it, and one it never laid is left alone', async () => {
+		const pack = join(directory, 'dropped-pack.json');
+		const gameDir = join(directory, 'dropped-game');
+
+		await writeFile(pack, '{}');
+		await mkdir(gameDir, { recursive: true });
+		await writeFile(join(gameDir, 'README.md'), 'the player wrote this');
+
+		expect(await layReadme(pack, gameDir)).toEqual({ laid: false, changed: false });
+		expect(await Bun.file(join(gameDir, 'README.md')).exists()).toBe(true);
+		expect(await layReadme(pack, gameDir, { laid: true })).toEqual({ laid: false, changed: true });
+		expect(await Bun.file(join(gameDir, 'README.md')).exists()).toBe(false);
+	});
+
+	test('is kept beside a pack file read alone, and a pack in an archive has none there', () => {
+		expect(readmeBeside('/cache/packs/gist-abc.json')).toBe('/cache/packs/gist-abc.md');
+		expect(readmeBeside('/packs/house.zip')).toBeUndefined();
 	});
 });
