@@ -125,10 +125,18 @@ describe('the record of each launch', () => {
 		expect(ended).toEqual({ code: 3 });
 		expect(printed.join('').split('\n').filter(Boolean).toSorted()).toEqual(['broke', 'loading']);
 		expect((await Bun.file(log).text()).split('\n').filter(Boolean).toSorted()).toEqual(['broke', 'loading']);
-		expect(await runCopying(['sh', '-c', 'kill -9 $$'], { cwd: home, env: {} }, log)).toMatchObject({
-			signal: 'SIGKILL',
-		});
 	});
+
+	test.skipIf(process.platform === 'win32')(
+		'says a game that was killed was ended by a signal, where the system has them',
+		async () => {
+			expect(
+				await runCopying(['sh', '-c', 'kill -9 $$'], { cwd: home, env: {} }, join(home, 'launch.log')),
+			).toMatchObject({
+				signal: 'SIGKILL',
+			});
+		},
+	);
 
 	test('says a game the system killed was killed, not that it ended with exit 137', () => {
 		const said = endedSentence('survival', { code: 137, log: '/x.log' });
