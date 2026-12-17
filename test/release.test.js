@@ -6,12 +6,96 @@ import { afterAll, describe, expect, test } from 'bun:test';
 
 import { formula, sumsOf } from '../scripts/formula';
 import { aurPackage } from '../scripts/pkgbuild';
+import { scoopManifest } from '../scripts/scoop';
+import { IDENTITY, wingetManifests } from '../scripts/winget';
 
 const sums = sumsOf(
 	['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'windows-x64.exe']
 		.map((target, at) => `${String(at).repeat(64)}  ender-${target}`)
 		.join('\n'),
 );
+
+describe('the Scoop manifest', () => {
+	test('installs the Windows binary as ender.exe, checked by its sha256, with a Start menu entry that opens ender web', () => {
+		const manifest = scoopManifest('0.2.0', sums);
+
+		expect(manifest.architecture['64bit']).toEqual({
+			url: 'https://github.com/fatlard1993/ender-launcher/releases/download/v0.2.0/ender-windows-x64.exe#/ender.exe',
+			hash: '4'.repeat(64),
+		});
+		expect(manifest.bin).toBe('ender.exe');
+		expect(manifest.shortcuts).toEqual([['ender.exe', 'Ender', 'web --until-idle']]);
+	});
+
+	test("finds each next release's binary and its sha256 in that release's SHA256SUMS", () => {
+		const { autoupdate } = scoopManifest('0.2.0', sums);
+		const url = autoupdate.architecture['64bit'].url.replaceAll('$version', '0.3.0');
+		const listing = `${'9'.repeat(64)}  ender-linux-x64\n${'8'.repeat(64)}  ender-windows-x64.exe`;
+		const hash = new RegExp(autoupdate.hash.regex.replace('$sha256', '([a-fA-F0-9]{64})')).exec(listing)[1];
+
+		expect(url).toBe(
+			'https://github.com/fatlard1993/ender-launcher/releases/download/v0.3.0/ender-windows-x64.exe#/ender.exe',
+		);
+		expect(autoupdate.hash.url).toEndWith('/v$version/SHA256SUMS');
+		expect(hash).toBe('8'.repeat(64));
+	});
+
+	test('is not written for a release without a Windows binary', () => {
+		expect(() => scoopManifest('0.2.0', sumsOf(`${'0'.repeat(64)}  ender-linux-x64`))).toThrow(
+			'No sha256 for ender-windows-x64.exe',
+		);
+	});
+});
+
+describe('the winget manifests', () => {
+	const withSetup = sumsOf(`${'a'.repeat(64)}  Ender-Setup.exe`);
+	const read = manifests =>
+		Object.fromEntries(Object.entries(manifests).map(([path, text]) => [path.split('/').at(-1), Bun.YAML.parse(text)]));
+
+	test('install the Inno installer for the user alone, checked by its sha256, at the path winget-pkgs keeps them', () => {
+		const manifests = wingetManifests('0.2.0', withSetup);
+		const installer = read(manifests)['fatlard1993.Ender.installer.yaml'];
+
+		expect(Object.keys(manifests).every(path => path.startsWith('manifests/f/fatlard1993/Ender/0.2.0/'))).toBe(true);
+		expect(installer).toMatchObject({
+			PackageIdentifier: 'fatlard1993.Ender',
+			PackageVersion: '0.2.0',
+			InstallerType: 'inno',
+			Scope: 'user',
+			RequireExplicitUpgrade: true,
+			Installers: [
+				{
+					Architecture: 'x64',
+					InstallerUrl: 'https://github.com/fatlard1993/ender-launcher/releases/download/v0.2.0/Ender-Setup.exe',
+					InstallerSha256: 'A'.repeat(64),
+				},
+			],
+		});
+	});
+
+	test('match what installer/ender.iss installs, so winget knows the program it installed', async () => {
+		const iss = await Bun.file('installer/ender.iss').text();
+		const installer = read(wingetManifests('0.2.0', withSetup))['fatlard1993.Ender.installer.yaml'];
+
+		expect(iss).toContain(`AppId={${IDENTITY.productCode.replace('_is1', '')}`);
+		expect(iss).toContain(`AppName=${IDENTITY.name}\n`);
+		expect(iss).toContain(`AppPublisher=${IDENTITY.publisher}\n`);
+		expect(iss).toContain('PrivilegesRequired=lowest');
+		expect(installer.AppsAndFeaturesEntries).toEqual([{ ProductCode: IDENTITY.productCode }]);
+	});
+
+	test('are the ones the release keeps up to date, under the same identifier', async () => {
+		const release = await Bun.file('.github/workflows/release.yml').text();
+
+		expect(release).toContain(`identifier: ${IDENTITY.id}\n`);
+		expect(release).toContain("installers-regex: 'Ender-Setup\\.exe$'");
+		expect(release).toContain('bun scripts/scoop.js "${GITHUB_REF_NAME#v}" dist/SHA256SUMS > bucket/bucket/ender.json');
+	});
+
+	test('are not written for a release without the installer', () => {
+		expect(() => wingetManifests('0.2.0', sums)).toThrow('No sha256 for Ender-Setup.exe');
+	});
+});
 
 describe('the Homebrew formula', () => {
 	test("installs each system and chip's own binary, checked by its sha256", () => {

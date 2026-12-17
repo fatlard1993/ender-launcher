@@ -66,6 +66,13 @@ With Homebrew:
 brew install fatlard1993/tap/ender
 ```
 
+With Scoop, on Windows:
+
+```
+scoop bucket add fatlard1993 https://github.com/fatlard1993/scoop-bucket
+scoop install fatlard1993/ender
+```
+
 Then make an instance and play it:
 
 ```

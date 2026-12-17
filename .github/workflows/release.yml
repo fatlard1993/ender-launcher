@@ -190,3 +190,37 @@ jobs:
           git add PKGBUILD .SRCINFO
           git commit -qm "ender ${GITHUB_REF_NAME#v}"
           git push -q origin HEAD:master
+      - name: scoop
+        env:
+          SCOOP_TOKEN: ${{ secrets.SCOOP_TOKEN }}
+        run: |
+          if [ -z "$SCOOP_TOKEN" ]; then echo 'No SCOOP_TOKEN secret, so the Scoop manifest is left as it was'; exit 0; fi
+          git clone -q "https://x-access-token:$SCOOP_TOKEN@github.com/fatlard1993/scoop-bucket.git" bucket
+          mkdir -p bucket/bucket
+          bun scripts/scoop.js "${GITHUB_REF_NAME#v}" dist/SHA256SUMS > bucket/bucket/ender.json
+          cd bucket
+          git config user.name 'ender-launcher'
+          git config user.email 'ender-launcher@users.noreply.github.com'
+          git add bucket/ender.json
+          git commit -qm "ender ${GITHUB_REF_NAME#v}"
+          git push -q
+      # Secrets cannot be read in a step's if, so this step says whether the next one has its token
+      - name: winget token
+        id: winget
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          if [ -z "$WINGET_TOKEN" ]; then echo 'No WINGET_TOKEN secret, so no winget pull request is opened'; exit 0; fi
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
+      # Opens the pull request to microsoft/winget-pkgs from the fork under fork-user, as the account the token is for. It
+      # only updates a package winget-pkgs already lists: scripts/winget.js writes the manifests that list it
+      - name: winget
+        if: steps.winget.outputs.ready == 'true'
+        # v2, by its commit: the action is handed a token that can write to every public repository of its account
+        uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54
+        with:
+          identifier: fatlard1993.Ender
+          installers-regex: 'Ender-Setup\.exe$'
+          release-tag: ${{ github.ref_name }}
+          fork-user: fatlard1993
+          token: ${{ secrets.WINGET_TOKEN }}

@@ -24,7 +24,14 @@ With Homebrew:
 brew install fatlard1993/tap/ender
 ```
 
-Each checks the download against the release's sha256 before installing it. Every file in a release also carries a signed record of the GitHub Actions run that built it from this repository: `gh attestation verify <file> -R fatlard1993/ender-launcher` checks one. The two scripts also add an Ender icon to the app menu (`ENDER_DESKTOP=0` skips it; with Homebrew, run `ender desktop`), and `ender desktop remove` takes it away. When the install folder is not on your PATH yet, the script prints the line that puts it there. `ender upgrade` brings an installed ender up to the newest release, checked against the sha256 the release lists; one Homebrew installed is left to `brew upgrade`.
+With Scoop, on Windows:
+
+```
+scoop bucket add fatlard1993 https://github.com/fatlard1993/scoop-bucket
+scoop install fatlard1993/ender
+```
+
+Each checks the download against the release's sha256 before installing it. Every file in a release also carries a signed record of the GitHub Actions run that built it from this repository: `gh attestation verify <file> -R fatlard1993/ender-launcher` checks one. The two scripts also add an Ender icon to the app menu (`ENDER_DESKTOP=0` skips it; with Homebrew, run `ender desktop`; Scoop adds its own to the Start menu), and `ender desktop remove` takes it away. When the install folder is not on your PATH yet, the script prints the line that puts it there. `ender upgrade` brings an installed ender up to the newest release, checked against the sha256 the release lists; one Homebrew or Scoop installed is left to `brew upgrade` or `scoop update ender`.
 
 Then make an instance and play it:
 
