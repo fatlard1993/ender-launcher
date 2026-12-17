@@ -73,8 +73,13 @@ export const commands = {
 	},
 	bump: {
 		summary: 'Move an instance to another Minecraft version',
-		usage: 'ender bump <minecraft-version>',
-		flags: { ...instanceFlag, loaderVersion: { description: 'Pin the loader instead of taking the newest' } },
+		usage: 'ender bump <minecraft-version> [--check] [--force]',
+		flags: {
+			...instanceFlag,
+			loaderVersion: { description: 'Pin the loader instead of taking the newest' },
+			check: { type: 'boolean', description: 'Only say whether every mod has a build for that version' },
+			force: { type: 'boolean', description: 'Move even when some mods have no build for that version' },
+		},
 		run: instanceCommands.bump,
 	},
 	clone: {

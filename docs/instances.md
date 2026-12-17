@@ -23,7 +23,7 @@ ender new suite lithium modmenu mr:sodium
 
 Mods named on the line are resolved before the instance is created, so a typo leaves nothing behind to clean up, and anything they require comes along with them.
 
-`ender bump 26.4` moves an instance to a new snapshot and re-resolves the loader with it, which is the whole of what a version bump takes.
+`ender bump 26.4` moves an instance to a new snapshot and re-resolves the loader with it, which is the whole of what a version bump takes. It first asks where each mod comes from for a build on 26.4, and if any has none, it names them and leaves the instance where it is; `--check` only asks, and `--force` moves it anyway. A jar on disk or behind a link is not asked, as nothing says which version it fits.
 
 Deleting an instance keeps its game directory, worlds included: one inside the instance is moved to `kept/` in ender's data directory, and only `ender delete --purge` removes it. `ender kept` lists what is kept and how large, and `ender kept remove <folder>` (or `--all`) clears it.
 

@@ -339,3 +339,36 @@ test('deleting takes a name, and never the active instance for being in hand', a
 	expect(await quietly(() => remove({ positionals: ['active'], flags: { yes: true } }))).toBe(0);
 	expect(await instances.exists('active')).toBe(false);
 });
+
+describe('ender bump checking the mods first', () => {
+	test('names each mod whose source has no build for the version, and asks no source for a jar on disk or a link', async () => {
+		const { withoutBuildFor } = await import('../src/commands/mods');
+		const asked = [];
+		const resolve = async (entry, context) => {
+			asked.push([entry.id, entry.version, context.minecraft]);
+
+			if (entry.id === 'old/mod') throw new Error('no release fits fabric 26.4');
+
+			return {};
+		};
+		const manifest = {
+			name: 'survival',
+			minecraft: '26.3',
+			loader: { type: 'fabric' },
+			mods: [
+				{ source: 'github', id: 'old/mod' },
+				{ source: 'modrinth', id: 'sodium', version: '0.6.0' },
+				{ source: 'local', path: './x.jar' },
+				{ source: 'url', url: 'https://example.com/y.jar' },
+			],
+		};
+
+		expect(await withoutBuildFor(manifest, {}, '26.4', { resolve })).toEqual([
+			{ spec: 'gh:old/mod', reason: 'no release fits fabric 26.4' },
+		]);
+		expect(asked).toEqual([
+			['old/mod', undefined, '26.4'],
+			['sodium', undefined, '26.4'],
+		]);
+	});
+});

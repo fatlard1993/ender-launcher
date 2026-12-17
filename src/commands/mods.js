@@ -20,6 +20,7 @@ import {
 	isWanted,
 	reportSync,
 	resolveAll,
+	resolveEntry,
 	sources,
 	syncMods,
 	unplacedMessage,
@@ -351,6 +352,26 @@ export const readAhead = (manifest, config) => {
 
 	providers(context).catch(() => {});
 	checkShape(context).catch(() => {});
+};
+
+/**
+ * The mods of an instance with no build for `minecraft`, each with what its source said, as `ender bump` checks before
+ * moving. A jar on disk or behind a link is not asked: nothing says what game version it fits.
+ */
+export const withoutBuildFor = async (manifest, config, minecraft, { resolve = resolveEntry } = {}) => {
+	const context = contextFor({ ...manifest, minecraft }, config);
+	const asked = manifest.mods.filter(entry => entry.source !== 'local' && entry.source !== 'url');
+	const outcomes = await pool(asked, async entry => {
+		try {
+			await resolve({ ...entry, version: undefined }, context);
+
+			return undefined;
+		} catch (error) {
+			return { spec: specFor(entry.source, entry.id), reason: error.message };
+		}
+	});
+
+	return outcomes.filter(Boolean);
 };
 
 /**
@@ -916,7 +937,9 @@ export const thankTheMakers = async (manifest, config, hours, notify) => {
 	if (authors.length === 0) return;
 
 	const takeSupport =
-		authors.length === 1 ? 'One author of its mods takes support' : `${authors.length} authors of its mods take support`;
+		authors.length === 1
+			? 'One author of its mods takes support'
+			: `${authors.length} authors of its mods take support`;
 
 	info(`${hours} hours in ${manifest.name}. ${takeSupport}: ender support -i ${manifest.name}`);
 	await notify?.(`${hours} hours in ${manifest.name}`, `${takeSupport}. Its card in ender web names them.`);

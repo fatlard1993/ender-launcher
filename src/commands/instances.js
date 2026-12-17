@@ -12,12 +12,12 @@ import { placeServers, serversIn } from '../instance/servers';
 import { entryKey, resolveAll, takeChosen } from '../mods';
 import { resolveVersionId } from '../meta/mojang';
 import { LOADER_SERVICES, assertKnownLoader } from '../meta/resolve';
-import { done, info, paint, plural, step, warn } from '../out';
+import { done, fail, info, paint, plural, step, warn } from '../out';
 import { publishPack } from '../gist';
 import { fileIndexIssue } from '../indexIssues';
 import { paths } from '../paths';
 import { hoursOf } from '../played';
-import { parseModSpec, refineModSpec, refuseUnplaced, syncInstance } from './mods';
+import { parseModSpec, refineModSpec, refuseUnplaced, syncInstance, withoutBuildFor } from './mods';
 import { fetchPack, follows, isRemote, resolveSpecs, sourceOf } from './packSource';
 import { NO_INSTANCES, targetInstance } from './context';
 
@@ -180,7 +180,8 @@ export const info_ = async ({ positionals, flags }) => {
 	info(`  loader     ${manifest.loader?.type ?? 'vanilla'} ${manifest.loader?.version ?? ''}`);
 	info(`  game dir   ${manifest.gameDir}`);
 	info(`  mods       ${manifest.mods.length} declared, ${lock.mods.length} installed`);
-	if (manifest.type === 'client') info(`  played     ${plural(hoursOf(await instances.readPlayed(manifest.name)), 'hour')}`);
+	if (manifest.type === 'client')
+		info(`  played     ${plural(hoursOf(await instances.readPlayed(manifest.name)), 'hour')}`);
 
 	for (const mod of lock.mods) {
 		info(`    ${mod.requested ? ' ' : paint.dim('+')} ${mod.name} ${paint.dim(mod.version)}`);
@@ -275,9 +276,37 @@ export const bump = async ({ positionals, flags }) => {
 
 	if (wanted === undefined) throw new Error('ender bump <minecraft-version>');
 
-	const { manifest } = await targetInstance(flags.instance);
+	const { manifest, config } = await targetInstance(flags.instance);
 	const minecraft = await resolveVersionId(wanted);
 	const was = manifest.minecraft;
+
+	if (!flags.force && manifest.mods.length > 0) {
+		step(`Asking where ${manifest.name}'s ${plural(manifest.mods.length, 'mod')} come from for builds on ${minecraft}`);
+
+		const missing = await withoutBuildFor(manifest, config, minecraft);
+
+		if (missing.length > 0) {
+			fail(
+				`${manifest.name} stays on ${was}: ${missing.length} of its ${plural(manifest.mods.length, 'mod')} have no build for ${minecraft}`,
+			);
+
+			for (const { spec, reason } of missing) info(`  ${paint.cyan(spec)} ${paint.dim(reason)}`);
+
+			info(
+				paint.dim(
+					`  "ender bump ${minecraft} --force" moves it anyway; "ender update" then fails until those have builds or are dropped`,
+				),
+			);
+
+			return 1;
+		}
+	}
+
+	if (flags.check) {
+		done(`Every mod of ${manifest.name} has a build for ${minecraft}`);
+
+		return 0;
+	}
 
 	manifest.minecraft = minecraft;
 
