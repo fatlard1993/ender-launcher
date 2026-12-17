@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, test } from 'bun:test';
 
 import { formula, sumsOf } from '../scripts/formula';
+import { chocolateyPackage } from '../scripts/chocolatey';
 import { aurPackage } from '../scripts/pkgbuild';
 import { scoopManifest } from '../scripts/scoop';
 import { IDENTITY, wingetManifests } from '../scripts/winget';
@@ -44,6 +45,48 @@ describe('the Scoop manifest', () => {
 		expect(() => scoopManifest('0.2.0', sumsOf(`${'0'.repeat(64)}  ender-linux-x64`))).toThrow(
 			'No sha256 for ender-windows-x64.exe',
 		);
+	});
+});
+
+describe('the Chocolatey package', () => {
+	const withSetup = sumsOf(`${'b'.repeat(64)}  Ender-Setup.exe`);
+
+	test("runs the release's installer silently, checked by its sha256", () => {
+		const install = chocolateyPackage('0.2.0', withSetup)['tools/chocolateyinstall.ps1'];
+
+		expect(install).toContain(
+			"url64bit       = 'https://github.com/fatlard1993/ender-launcher/releases/download/v0.2.0/Ender-Setup.exe'",
+		);
+		expect(install).toContain(`checksum64     = '${'b'.repeat(64)}'`);
+		expect(install).toContain("silentArgs     = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-'");
+	});
+
+	test('names the release and where its package comes from, each field plain text XML takes as it is', () => {
+		const nuspec = chocolateyPackage('0.2.0', withSetup)['ender.nuspec'];
+
+		expect(nuspec).toContain('<version>0.2.0</version>');
+		expect(nuspec).toContain(
+			'<packageSourceUrl>https://github.com/fatlard1993/ender-launcher/blob/main/scripts/chocolatey.js</packageSourceUrl>',
+		);
+		const metadata = nuspec
+			.slice(nuspec.indexOf('<metadata>') + 10, nuspec.indexOf('</metadata>'))
+			.trim()
+			.split('\n');
+
+		expect(metadata.every(line => /^\s*<(\w+)>[^<>&]+<\/\1>$/.test(line))).toBe(true);
+	});
+
+	test('is the one the release pushes, once the release it installs from is published, and not without its key', async () => {
+		const release = await Bun.file('.github/workflows/release.yml').text();
+		const job = release.slice(release.indexOf('  chocolatey:'), release.indexOf('  publish:'));
+
+		expect(job).toContain('needs: publish');
+		expect(job).toContain('bun scripts/chocolatey.js $version release/SHA256SUMS choco');
+		const guard = job.indexOf('if (-not $env:CHOCOLATEY_API_KEY)');
+
+		expect(guard).toBeGreaterThan(-1);
+		expect(guard).toBeLessThan(job.indexOf('choco push'));
+		expect(() => chocolateyPackage('0.2.0', sums)).toThrow('No sha256 for Ender-Setup.exe');
 	});
 });
 
