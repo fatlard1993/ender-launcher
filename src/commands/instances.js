@@ -17,6 +17,7 @@ import { publishPack } from '../gist';
 import { fileIndexIssue } from '../indexIssues';
 import { paths } from '../paths';
 import { hoursOf } from '../played';
+import { ownLines, ownOf } from '../instance/own';
 import { parseModSpec, refineModSpec, refuseUnplaced, syncInstance, withoutBuildFor } from './mods';
 import { fetchPack, follows, isRemote, resolveSpecs, sourceOf } from './packSource';
 import { NO_INSTANCES, targetInstance } from './context';
@@ -180,6 +181,13 @@ export const info_ = async ({ positionals, flags }) => {
 	info(`  loader     ${manifest.loader?.type ?? 'vanilla'} ${manifest.loader?.version ?? ''}`);
 	info(`  game dir   ${manifest.gameDir}`);
 	info(`  mods       ${manifest.mods.length} declared, ${lock.mods.length} installed`);
+	if (manifest.pack) {
+		info(
+			`  follows    ${manifest.pack.source}${manifest.pack.revision ? `, held at ${manifest.pack.revision.slice(0, 7)}` : ''}`,
+		);
+
+		for (const line of ownLines(ownOf(manifest.pack))) info(`    ${paint.dim('your own:')} ${line}`);
+	}
 	if (manifest.type === 'client')
 		info(`  played     ${plural(hoursOf(await instances.readPlayed(manifest.name)), 'hour')}`);
 

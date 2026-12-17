@@ -29,6 +29,7 @@ import {
 import { done, fail, info, paint, plural, step, warn } from '../out';
 import { paths } from '../paths';
 import { recordSync } from '../instance/history';
+import { ownOf, withOwn } from '../instance/own';
 import { KINDS, reportAssets, syncAssets } from '../mods/assets';
 import { parseModSpec, refineModSpec, specFor, targetInstance } from './context';
 import { isRemote, packRevisions, refreshFromPack, sourceOf } from './packSource';
@@ -235,6 +236,79 @@ export const refuseUnplaced = async (resolutions, declared, flags, command, cach
 	);
 };
 
+/**
+ * Takes `dropping` out of an instance, remembering each the pack it follows names, so the pack's updates leave it
+ * out; answers those.
+ */
+export const dropFrom = (manifest, dropping) => {
+	const gone = new Set(dropping);
+	const fromPack = dropping.filter(entry => manifest.pack?.mods.includes(entryKey(entry)));
+
+	manifest.mods = manifest.mods.filter(entry => !gone.has(entry));
+
+	if (fromPack.length > 0) {
+		const own = ownOf(manifest.pack);
+
+		for (const entry of fromPack) delete own.pinned[entryKey(entry)];
+
+		manifest.pack = withOwn(manifest.pack, { ...own, dropped: [...own.dropped, ...fromPack] });
+	}
+
+	return fromPack;
+};
+
+/**
+ * What `ender add` does to a mod the instance already has, or once had from its pack: a version given moves it there,
+ * pinned over the pack's when the pack names it; none given takes a pack's mod back to what the pack says, dropped or
+ * pinned. Changes `manifest` and answers the line saying so, or undefined when the mod is not one of these.
+ */
+export const changeOver = (manifest, entry) => {
+	const key = entryKey(entry);
+	const declared = manifest.mods.find(each => entryKey(each) === key);
+	const packs = manifest.pack?.mods.includes(key) ?? false;
+	const own = ownOf(manifest.pack);
+
+	if (entry.version !== undefined && declared) {
+		if (declared.version === entry.version && !packs) return `${key} is already at ${entry.version}`;
+
+		const was = declared.version;
+
+		declared.version = entry.version;
+
+		if (packs) {
+			const pin = { version: entry.version, pack: own.pinned[key]?.pack ?? was ?? null };
+
+			manifest.pack = withOwn(manifest.pack, { ...own, pinned: { ...own.pinned, [key]: pin } });
+
+			return `${key} pinned at ${entry.version} over the pack's${pin.pack ? ` ${pin.pack}` : ''}, through its updates`;
+		}
+
+		return `${key} moved to ${entry.version}${was ? `, from ${was}` : ''}`;
+	}
+
+	if (!packs) return undefined;
+
+	const dropped = own.dropped.find(each => entryKey(each) === key);
+
+	if (dropped) {
+		manifest.mods.push(entry.version === undefined ? dropped : { ...dropped, version: entry.version });
+		manifest.pack = withOwn(manifest.pack, { ...own, dropped: own.dropped.filter(each => each !== dropped) });
+
+		return `${key} is back, as the pack has it`;
+	}
+
+	if (entry.version === undefined && own.pinned[key]) {
+		const { [key]: pin, ...pinned } = own.pinned;
+
+		declared.version = pin.pack ?? undefined;
+		manifest.pack = withOwn(manifest.pack, { ...own, pinned });
+
+		return `${key} follows the pack's ${pin.pack ?? 'newest'} again`;
+	}
+
+	return undefined;
+};
+
 export const add = async ({ positionals, flags }) => {
 	const { manifest, config } = await targetInstance(flags.instance);
 
@@ -242,6 +316,7 @@ export const add = async ({ positionals, flags }) => {
 
 	const existing = new Set(manifest.mods.map(entryKey));
 	const added = [];
+	const changedOver = [];
 
 	for (const spec of positionals) {
 		const entry = await refineModSpec(parseModSpec(spec), { index: config.index });
@@ -250,8 +325,16 @@ export const add = async ({ positionals, flags }) => {
 		// now, the way --game-dir already is, rather than at each sync.
 		if (entry.path) entry.path = resolve(entry.path);
 
+		const change = changeOver(manifest, entry);
+
+		if (change) {
+			changedOver.push(change);
+
+			continue;
+		}
+
 		if (existing.has(entryKey(entry))) {
-			warn(`${spec} is already declared`);
+			warn(`${spec} is already declared; "${spec}@<version>" moves it to another version`);
 
 			continue;
 		}
@@ -260,7 +343,16 @@ export const add = async ({ positionals, flags }) => {
 		added.push(entry);
 	}
 
-	if (added.length === 0) return 0;
+	for (const line of changedOver) info(`  ${line}`);
+
+	if (added.length === 0) {
+		if (changedOver.length === 0) return 0;
+
+		await instances.write(manifest);
+		await syncInstance(manifest, config, { withDependencies: flags.deps !== false, flags });
+
+		return 0;
+	}
 
 	// Resolved before it is written: a name that cannot be found must not enter the manifest, or
 	// every later mod command on this instance fails on a typo nothing will show you.
@@ -320,11 +412,20 @@ export const drop = async ({ positionals, flags }) => {
 		return 1;
 	}
 
-	manifest.mods = kept;
+	const fromPack = dropFrom(
+		manifest,
+		manifest.mods.filter(entry => !kept.includes(entry)),
+	);
 
 	await instances.write(manifest);
 
 	step(`Dropped ${plural(dropped, 'mod')} from ${manifest.name}`);
+
+	for (const entry of fromPack) {
+		info(
+			paint.dim(`  ${entryKey(entry)} stays dropped as the pack updates; "ender add" with it follows the pack's again`),
+		);
+	}
 
 	await syncInstance(manifest, config, { withDependencies: flags.deps !== false, flags });
 
@@ -418,7 +519,7 @@ export const updateInstance = async (manifest, config, { targeted, flags = {} } 
 	readAhead(manifest, config);
 
 	if (manifest.pack) {
-		const { added, dropped, moved, files, servers } = await refreshFromPack(manifest, config);
+		const { added, dropped, moved, files, servers, letGo = [] } = await refreshFromPack(manifest, config);
 
 		packChanges =
 			added.length +
@@ -438,6 +539,7 @@ export const updateInstance = async (manifest, config, { targeted, flags = {} } 
 		if (moved) info(`  the pack moved to ${paint.green(moved)}`);
 		for (const key of added) info(`  ${paint.green('+')} ${key}`);
 		for (const key of dropped) info(`  ${paint.red('-')} ${key}`);
+		for (const key of letGo) info(paint.dim(`  the pack no longer has ${key}, so your change to it is let go`));
 		for (const file of files?.written ?? []) info(`  ${paint.green('~')} ${file}`);
 		for (const server of servers?.added ?? []) info(`  ${paint.green('+')} server ${server.name} (${server.address})`);
 		for (const address of servers?.removed ?? []) info(`  ${paint.red('-')} server ${address}`);

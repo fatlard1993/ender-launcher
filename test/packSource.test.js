@@ -98,6 +98,85 @@ describe('updating from a pack', () => {
 		expect(manifest.minecraft).toBe('1.21.4');
 	});
 
+	test("keeps a player's own changes over the pack through its updates: a mod dropped stays out, a version pinned holds", async () => {
+		const { refreshFromPack } = await import('../src/commands/packSource');
+		const { changeOver, dropFrom } = await import('../src/commands/mods');
+		const file = join(home, 'own.pack.json');
+		const manifest = {
+			name: 'own',
+			type: 'client',
+			minecraft: '1.21.1',
+			loader: { type: 'vanilla' },
+			gameDir: join(home, 'own'),
+			mods: [],
+			pack: { source: file, mods: [] },
+		};
+
+		await write(file, {
+			minecraft: '1.21.1',
+			loader: 'vanilla',
+			mods: ['gh:a/heavy', { spec: 'mr:sodium', version: '0.6.1' }, 'gh:a/kept'],
+		});
+		await refreshFromPack(manifest, {});
+
+		expect(changeOver(manifest, { source: 'modrinth', id: 'sodium', version: '0.6.0' })).toBe(
+			"modrinth:sodium pinned at 0.6.0 over the pack's 0.6.1, through its updates",
+		);
+
+		expect(dropFrom(manifest, [manifest.mods.find(entry => entry.id === 'a/heavy')])).toHaveLength(1);
+
+		await write(file, {
+			minecraft: '1.21.1',
+			loader: 'vanilla',
+			mods: ['gh:a/heavy', { spec: 'mr:sodium', version: '0.6.2' }, 'gh:a/kept'],
+		});
+		await refreshFromPack(manifest, {});
+
+		expect(manifest.mods).toEqual([
+			{ source: 'modrinth', id: 'sodium', version: '0.6.0' },
+			{ source: 'github', id: 'a/kept' },
+		]);
+		expect(manifest.pack.own.pinned['modrinth:sodium']).toEqual({ version: '0.6.0', pack: '0.6.2' });
+		expect(manifest.pack.mods).toContain('github:a/heavy');
+
+		expect(changeOver(manifest, { source: 'modrinth', id: 'sodium' })).toBe(
+			"modrinth:sodium follows the pack's 0.6.2 again",
+		);
+		expect(changeOver(manifest, { source: 'github', id: 'a/heavy' })).toBe(
+			'github:a/heavy is back, as the pack has it',
+		);
+		expect(manifest.pack.own).toBeUndefined();
+		expect(manifest.mods.map(entry => [entry.id, entry.version])).toEqual([
+			['sodium', '0.6.2'],
+			['a/kept', undefined],
+			['a/heavy', undefined],
+		]);
+		expect(changeOver(manifest, { source: 'github', id: 'a/kept' })).toBeUndefined();
+	});
+
+	test('lets go of a change to a mod the pack no longer has, and says so', async () => {
+		const { refreshFromPack } = await import('../src/commands/packSource');
+		const file = join(home, 'gone.pack.json');
+		const manifest = {
+			name: 'gone',
+			type: 'client',
+			minecraft: '1.21.1',
+			loader: { type: 'vanilla' },
+			gameDir: join(home, 'gone'),
+			mods: [{ source: 'github', id: 'a/kept' }],
+			pack: {
+				source: file,
+				mods: ['github:a/kept', 'github:a/old'],
+				own: { dropped: [{ source: 'github', id: 'a/old' }], pinned: {} },
+			},
+		};
+
+		await write(file, { minecraft: '1.21.1', loader: 'vanilla', mods: ['gh:a/kept'] });
+
+		expect((await refreshFromPack(manifest, {})).letGo).toEqual(['github:a/old']);
+		expect(manifest.pack.own).toBeUndefined();
+	});
+
 	test('a pack that moves the instance, whose mods then cannot move with it, leaves it on the version its mods are for', async () => {
 		const { updateInstance } = await import('../src/commands/mods');
 		const mods = await import('../src/mods');

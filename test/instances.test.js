@@ -372,3 +372,17 @@ describe('ender bump checking the mods first', () => {
 		]);
 	});
 });
+
+describe('ender add on a mod an instance already has', () => {
+	test('moves it to the version given, as ender crash suggests, rather than saying it is already declared', async () => {
+		const { changeOver } = await import('../src/commands/mods');
+		const manifest = { name: 'loose', mods: [{ source: 'modrinth', id: 'sodium', version: '0.6.1' }] };
+
+		expect(changeOver(manifest, { source: 'modrinth', id: 'sodium', version: '0.6.0' })).toBe(
+			'modrinth:sodium moved to 0.6.0, from 0.6.1',
+		);
+		expect(manifest.mods[0].version).toBe('0.6.0');
+		expect(manifest.pack).toBeUndefined();
+		expect(changeOver(manifest, { source: 'modrinth', id: 'sodium' })).toBeUndefined();
+	});
+});

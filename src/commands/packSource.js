@@ -6,6 +6,7 @@ import { fetchJson, fetchWithRetry } from '../download';
 import * as instances from '../instance';
 import { ENDER_PACK } from '../instance/enderPack';
 import { identifyMods } from '../instance/import';
+import { ownOf, playedAs, withOwn } from '../instance/own';
 import { CURSEFORGE_INSTANCE } from '../instance/curseforgeInstance';
 import { CURSEFORGE_MANIFEST } from '../instance/curseforgeManifest';
 import { detectPack, layReadme, readPack, readmeBeside, updateOverrides } from '../instance/pack';
@@ -429,6 +430,7 @@ export const refreshFromPack = async (manifest, config) => {
 
 	// An ender pack names its mods by spec, resolved here; a packwiz pack's are entries already
 	const entries = pack.specs ? await resolveSpecs(pack.specs, config) : pack.manifest.mods;
+	const own = playedAs(entries, ownOf(manifest.pack));
 	const before = new Set(manifest.pack.mods);
 	const named = new Map(entries.map(entry => [entryKey(entry), entry]));
 	const beside = manifest.mods.filter(entry => !before.has(entryKey(entry)) && !named.has(entryKey(entry)));
@@ -461,7 +463,7 @@ export const refreshFromPack = async (manifest, config) => {
 		...before,
 		...['resourcepacks', 'shaderpacks'].flatMap(kind => (manifest[kind] ?? []).map(entryKey)),
 	]);
-	const offered = { ...pack.manifest, mods: [...entries, ...beside] };
+	const offered = { ...pack.manifest, mods: [...own.played, ...beside] };
 	const chosen = new Set(manifest.chosen ?? []);
 
 	for (const kind of ['mods', 'resourcepacks', 'shaderpacks']) {
@@ -503,16 +505,27 @@ export const refreshFromPack = async (manifest, config) => {
 
 	if (servers.added.length > 0 || servers.removed.length > 0) changes.servers = servers;
 
-	const { version: _version, author: _author, memory: _memory, servers: _servers, readme: _readme, ...followed } =
-		manifest.pack;
+	const {
+		version: _version,
+		author: _author,
+		memory: _memory,
+		servers: _servers,
+		readme: _readme,
+		...followed
+	} = manifest.pack;
 
-	manifest.pack = {
-		...followed,
-		mods: [...named.keys()],
-		...Object.fromEntries(Object.entries(about).filter(([, value]) => value !== undefined)),
-		...(pack.servers?.length > 0 ? { servers: pack.servers.map(server => server.address) } : {}),
-		...(readme?.laid ? { readme: true } : {}),
-	};
+	if (own.letGo.length > 0) changes.letGo = own.letGo;
+
+	manifest.pack = withOwn(
+		{
+			...followed,
+			mods: [...named.keys()],
+			...Object.fromEntries(Object.entries(about).filter(([, value]) => value !== undefined)),
+			...(pack.servers?.length > 0 ? { servers: pack.servers.map(server => server.address) } : {}),
+			...(readme?.laid ? { readme: true } : {}),
+		},
+		own.own,
+	);
 
 	await instances.write(manifest);
 
