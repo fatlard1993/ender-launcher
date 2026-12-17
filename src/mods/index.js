@@ -400,6 +400,7 @@ const STORES = {
 	wallet: 'a cryptocurrency wallet',
 	telegram: "Telegram's session",
 	steam: "Steam's sign in",
+	launcher: "another Minecraft launcher's accounts",
 };
 
 /**

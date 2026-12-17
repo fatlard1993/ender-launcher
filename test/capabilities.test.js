@@ -379,6 +379,38 @@ describe('the scan, as versioned', () => {
 		});
 	});
 
+	test("names other Minecraft launchers' account files, as stealers taken from GitHub went for them", async () => {
+		const stolen = [
+			'/.lunarclient/settings/game/accounts.json',
+			'\\.feather\\accounts.json',
+			'PrismLauncher/accounts.json',
+			'com.modrinth.theseus/app.db',
+			'ender-launcher/accounts.json',
+		];
+		const findings = await scanOne({ strings: stolen });
+
+		expect(Object.keys(findings.secrets)).toEqual(['launcher']);
+		expect(findings.secrets.launcher['a/A.class']).toEqual(stolen);
+	});
+
+	test("warns of Mojang's launcher's accounts, which an account switcher reads, rather than holding the jar back", async () => {
+		const findings = await scanOne({ strings: ['.minecraft\\launcher_accounts.json', 'launcher_msa_credentials.bin'] });
+
+		expect(findings.secrets).toEqual({});
+		expect(findings.signals.session['a/A.class']).toEqual([
+			'.minecraft\\launcher_accounts.json',
+			'launcher_msa_credentials.bin',
+		]);
+	});
+
+	test("leaves alone a mod naming its own accounts or an installer's launcher profiles", async () => {
+		const findings = await scanOne({
+			strings: ['essential/microsoft_accounts.json', 'launcher_profiles.json', 'accounts.json', 'config/accounts.json'],
+		});
+
+		expect(findings.secrets).toEqual({});
+	});
+
 	test('finds a jar or a class kept under another name, and leaves plain resources alone', async () => {
 		const path = await jar({
 			'a/A.class': classFile({ name: 'a/A' }),

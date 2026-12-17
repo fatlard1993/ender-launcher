@@ -100,7 +100,7 @@ export const SIGNALS = {
 			'net/minecraft/util/Session.func_148254_d',
 			'net/minecraft/util/Session.func_111286_b',
 		],
-		strings: [/(^|\/)launcher_accounts(_microsoft_store)?\.json$/],
+		strings: [/(^|\/)launcher_accounts(_microsoft_store)?\.json$/, /launcher_msa_credentials/],
 	},
 	persistence: {
 		strings: [
@@ -136,6 +136,16 @@ export const SECRETS = {
 	wallet: [/wallet\.dat/, /exodus\.wallet/, /electrum\/wallets/, /nkbihfbeogaeaoehlefnkodbefgpgknn/],
 	telegram: [/telegram desktop\/tdata/],
 	steam: [/loginusers\.vdf/],
+	// Mojang's own launcher files are a session warning instead, as account switchers read them; Essential is left out
+	// too, as it is itself a mod, and reads its own microsoft_accounts.json
+	launcher: [
+		/\.lunarclient\/settings\/game\/accounts\.json/,
+		/\.feather\/accounts\.json/,
+		/(prismlauncher|polymc|multimc)\/accounts\.json/,
+		/(com\.modrinth\.theseus|modrinthapp)\/app\.db/,
+		/tlauncherprofiles\.json/,
+		/ender-launcher\/accounts\.json/,
+	],
 };
 
 /** Files a mod carries that are what they are named: an entry of any other name holding a jar or class is hidden code. */
