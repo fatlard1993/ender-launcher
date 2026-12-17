@@ -154,6 +154,60 @@ describe('updating from a pack', () => {
 		expect(changeOver(manifest, { source: 'github', id: 'a/kept' })).toBeUndefined();
 	});
 
+	test('previews what an update would change without changing the instance, and a player who reviews takes it or not', async () => {
+		const { previewUpdate, reviewUpdate, UPDATE_WAITING } = await import('../src/commands/mods');
+		const instances = await import('../src/instance');
+		const file = join(home, 'review.pack.json');
+		const manifest = {
+			name: 'review',
+			type: 'client',
+			minecraft: '1.21.1',
+			loader: { type: 'vanilla' },
+			gameDir: join(home, 'review'),
+			mods: [{ source: 'modrinth', id: 'sodium' }],
+			pack: { source: file, mods: ['modrinth:sodium'] },
+		};
+		const resolve = async entries =>
+			entries.map(entry => ({ key: `${entry.source}:${entry.id}`, version: entry.id === 'sodium' ? '0.6.2' : '1.0' }));
+
+		await instances.write(manifest);
+		await instances.writeLock('review', { mods: [{ key: 'modrinth:sodium', version: '0.6.1' }] });
+		await write(file, { minecraft: '1.21.1', loader: 'vanilla', mods: ['mr:sodium', 'gh:a/new'] });
+
+		const preview = await previewUpdate(manifest, {}, { resolve });
+
+		expect(preview.changes).toEqual({
+			added: [{ key: 'github:a/new', version: '1.0' }],
+			removed: [],
+			changed: [{ key: 'modrinth:sodium', from: '0.6.1', to: '0.6.2' }],
+		});
+		expect(manifest.mods).toEqual([{ source: 'modrinth', id: 'sodium' }]);
+		expect((await instances.read('review')).pack.mods).toEqual(['modrinth:sodium']);
+
+		const said = [];
+		const log = spyOn(console, 'log').mockImplementation((...parts) => said.push(parts.join(' ')));
+
+		try {
+			expect(await reviewUpdate(manifest, {}, { resolve, interactive: true, ask: async () => '' })).toBe(true);
+			expect(await reviewUpdate(manifest, {}, { resolve, interactive: true, ask: async () => 'n' })).toBe(false);
+			expect(await reviewUpdate(manifest, {}, { resolve, interactive: false })).toBe(false);
+		} finally {
+			log.mockRestore();
+		}
+
+		expect(said.join('\n')).toContain('~ modrinth:sodium 0.6.1 -> 0.6.2');
+		expect(said.join('\n')).toContain(`${UPDATE_WAITING}: "ender launch review --update --reviewed" takes it`);
+
+		const { waitingChanges } = await import('../src/review');
+
+		expect(waitingChanges(said.join('\n').split('\n'), 'review')).toEqual([
+			'~ modrinth:sodium 0.6.1 -> 0.6.2',
+			'+ github:a/new 1.0',
+		]);
+		expect(waitingChanges(['Launching review as Chase'], 'review')).toBeUndefined();
+		expect(await Bun.file(join(import.meta.dir, '../src/review.js')).text()).not.toContain('import ');
+	});
+
 	test('lets go of a change to a mod the pack no longer has, and says so', async () => {
 		const { refreshFromPack } = await import('../src/commands/packSource');
 		const file = join(home, 'gone.pack.json');

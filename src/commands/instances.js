@@ -218,6 +218,7 @@ const SETTABLE = new Set([
 	'server',
 	'window.width',
 	'window.height',
+	'reviewUpdates',
 ]);
 
 export const set = async ({ positionals, flags }) => {
@@ -262,6 +263,10 @@ export const set = async ({ positionals, flags }) => {
 		manifest.account = raw === 'none' ? undefined : raw;
 	} else if (key === 'gameDir') {
 		manifest.gameDir = resolve(raw);
+	} else if (key === 'reviewUpdates') {
+		if (raw !== 'true' && raw !== 'false') throw new Error('reviewUpdates is true or false');
+
+		manifest.reviewUpdates = raw === 'true';
 	} else if (NUMERIC[key]) {
 		const [group, field] = key.split('.');
 		const value = Number(raw);

@@ -7,7 +7,7 @@ import { done, info, paint, warn } from '../out';
 
 const NUMERIC = new Set(['memory.min', 'memory.max']);
 
-const BOOLEAN = new Set(['manageJava', 'prerelease', 'upgradeOnLaunch']);
+const BOOLEAN = new Set(['manageJava', 'prerelease', 'upgradeOnLaunch', 'reviewUpdates']);
 
 /** Who plays is an account now; a username set the old way becomes the offline account of that name, and is used. */
 const playAs = async ([name]) => {

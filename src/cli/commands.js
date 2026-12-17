@@ -188,6 +188,10 @@ export const commands = {
 				type: 'boolean',
 				description: "Update its mods first, and its pack's list; if that fails, launch what is installed",
 			},
+			reviewed: {
+				type: 'boolean',
+				description: 'Take the update without showing it first, for a player who reviews updates',
+			},
 			server: { alias: 's', description: 'Join this address as soon as the game is up' },
 			world: { alias: 'w', description: 'Open this save as soon as the game is up' },
 			width: { type: 'number', description: 'Window width' },
@@ -308,8 +312,13 @@ export const commands = {
 	},
 	update: {
 		summary: 'Move mods to the newest compatible build',
-		usage: 'ender update [mod...]',
-		flags: { ...instanceFlag, ...depsFlag },
+		usage: 'ender update [mod...] [--check]',
+		flags: {
+			...instanceFlag,
+			...depsFlag,
+			check: { type: 'boolean', description: 'Only say what an update would change, installing nothing' },
+			json: { type: 'boolean', description: 'With --check, print what it would change as JSON' },
+		},
 		run: modCommands.update,
 	},
 	follow: {
@@ -354,6 +363,10 @@ export const commands = {
 					update: {
 						type: 'boolean',
 						description: "Update its mods first, and its pack's list; if that fails, start what is installed",
+					},
+					reviewed: {
+						type: 'boolean',
+						description: 'Take the update without showing it first, for a player who reviews updates',
 					},
 				},
 				run: serveCommands.start,

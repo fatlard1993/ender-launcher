@@ -576,9 +576,15 @@ export const webApi = ({
 		}
 
 		if (verb === 'launch' && method === 'POST') {
-			const { update } = await bodyOf(request);
+			const { update, reviewed } = await bodyOf(request);
 
-			return startJob(['launch', name, ...(update ? ['--update'] : [])], { title: `Playing ${name}`, ...named });
+			return startJob(
+				['launch', name, ...(update ? ['--update'] : []), ...(update && reviewed ? ['--reviewed'] : [])],
+				{
+					title: `Playing ${name}`,
+					...named,
+				},
+			);
 		}
 
 		if (verb === 'player' && method === 'PUT') {

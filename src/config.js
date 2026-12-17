@@ -19,6 +19,7 @@ const defaults = {
 	manageJava: true,
 	prerelease: false,
 	upgradeOnLaunch: false,
+	reviewUpdates: false,
 };
 
 /** A config from ender 0.3 or before, as this ender keeps one: the repositories allowed to build were a list. */

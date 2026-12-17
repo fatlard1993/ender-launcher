@@ -415,7 +415,7 @@ const newestLoader = async (type, minecraft) => LOADER_SERVICES[type]?.latestLoa
  * game version or loader in the pack moves the instance to it. Files the pack carries beside its list are laid down
  * on import alone, so a setting changed in game is not undone at every update.
  */
-export const refreshFromPack = async (manifest, config) => {
+export const refreshFromPack = async (manifest, config, { dry = false } = {}) => {
 	const local = !isRemote(manifest.pack.source);
 	const path = local
 		? manifest.pack.source
@@ -478,7 +478,7 @@ export const refreshFromPack = async (manifest, config) => {
 	manifest.resourcepacks = offered.resourcepacks;
 	manifest.shaderpacks = offered.shaderpacks;
 	if (chosen.size > 0) manifest.chosen = [...chosen];
-	if ((pack.overridePrefixes ?? []).length > 0 && manifest.gameDir) {
+	if (!dry && (pack.overridePrefixes ?? []).length > 0 && manifest.gameDir) {
 		const lock = await instances.readLock(manifest.name);
 		const files = await updateOverrides(path, pack, manifest.gameDir, lock.overrides);
 
@@ -494,16 +494,19 @@ export const refreshFromPack = async (manifest, config) => {
 		if (files.written.length > 0 || files.kept.length > 0) changes.files = { written: files.written, kept: files.kept };
 	}
 
-	const readme = manifest.gameDir ? await layReadme(path, manifest.gameDir, { laid: manifest.pack.readme }) : undefined;
+	const readme =
+		!dry && manifest.gameDir ? await layReadme(path, manifest.gameDir, { laid: manifest.pack.readme }) : undefined;
 
 	if (readme?.changed) {
 		changes.files ??= { written: [], kept: [] };
 		changes.files.written.push('README.md');
 	}
 
-	const servers = await placeServers(manifest.gameDir, pack.servers ?? [], { before: manifest.pack.servers ?? [] });
+	const servers = dry
+		? undefined
+		: await placeServers(manifest.gameDir, pack.servers ?? [], { before: manifest.pack.servers ?? [] });
 
-	if (servers.added.length > 0 || servers.removed.length > 0) changes.servers = servers;
+	if (servers?.added.length > 0 || servers?.removed.length > 0) changes.servers = servers;
 
 	const {
 		version: _version,
@@ -527,7 +530,7 @@ export const refreshFromPack = async (manifest, config) => {
 		own.own,
 	);
 
-	await instances.write(manifest);
+	if (!dry) await instances.write(manifest);
 
 	return changes;
 };

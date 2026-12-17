@@ -28,7 +28,8 @@ import {
 } from '../mods';
 import { done, fail, info, paint, plural, step, warn } from '../out';
 import { paths } from '../paths';
-import { recordSync } from '../instance/history';
+import { lockChanges, recordSync } from '../instance/history';
+import { UPDATE_WAITING, wouldChange } from '../review';
 import { ownOf, withOwn } from '../instance/own';
 import { KINDS, reportAssets, syncAssets } from '../mods/assets';
 import { parseModSpec, refineModSpec, specFor, targetInstance } from './context';
@@ -577,6 +578,45 @@ export const updateInstance = async (manifest, config, { targeted, flags = {} } 
 	return { changed, failures, current: changed.length === 0 && packChanges === 0 };
 };
 
+/**
+ * What an update would change, found without changing anything: the pack read again and every mod resolved, against
+ * what is installed. Answers the pack's word, the move to another game version if any, the mods' changes as
+ * lockChanges gives them, and the mods that could not be resolved.
+ */
+export const previewUpdate = async (manifest, config, { targeted, resolve = resolveAll } = {}) => {
+	const planned = structuredClone(manifest);
+	const pack = planned.pack ? await refreshFromPack(planned, config, { dry: true }) : undefined;
+
+	planned.mods = releasePins(planned, targeted).mods;
+
+	const failures = [];
+	const wanted = planned.mods.filter(isWanted(planned));
+	const resolutions = await resolve(wanted, contextFor(planned, config), { withDependencies: true }).catch(error => {
+		failures.push(error.message);
+
+		return [];
+	});
+	const lock = await instances.readLock(manifest.name);
+	const after = failures.length > 0 ? lock : { mods: resolutions.map(({ key, version }) => ({ key, version })) };
+
+	return {
+		...(pack?.moved ? { moved: pack.moved } : {}),
+		...(pack?.letGo ? { letGo: pack.letGo } : {}),
+		changes: lockChanges(lock, after),
+		failures,
+	};
+};
+
+/** The lines a preview of an update is said in, as the terminal shows them and a review asks about. */
+export const previewLines = preview => [
+	...(preview.moved ? [`the pack moves to ${preview.moved}`] : []),
+	...preview.changes.changed.map(({ key, from, to }) => `~ ${key} ${from} -> ${to}`),
+	...preview.changes.added.map(({ key, version }) => `+ ${key} ${version ?? ''}`.trimEnd()),
+	...preview.changes.removed.map(({ key, version }) => `- ${key} ${version ?? ''}`.trimEnd()),
+	...(preview.letGo ?? []).map(key => `the pack no longer has ${key}, so your change to it is let go`),
+	...preview.failures.map(message => `could not be resolved: ${message}`),
+];
+
 /** What an update says it did. */
 export const updatedLine = ({ changed, current }, { held = false } = {}) => {
 	if (current) return 'Everything was already current';
@@ -597,6 +637,24 @@ export const update = async ({ positionals, flags }) => {
 					).flat(),
 				)
 			: undefined;
+
+	if (flags.check) {
+		step(`Asking what an update would change in ${manifest.name}; nothing is installed`);
+
+		const preview = await previewUpdate(manifest, config, { targeted });
+		const lines = previewLines(preview);
+
+		if (flags.json) {
+			console.log(JSON.stringify(preview, undefined, '\t'));
+		} else if (lines.length === 0) {
+			done(`${manifest.name} is current; an update would change nothing`);
+		} else {
+			for (const line of lines) info(`  ${line}`);
+		}
+
+		return preview.failures.length > 0 ? 1 : 0;
+	}
+
 	const result = await updateInstance(manifest, config, { targeted, flags });
 
 	done(updatedLine(result, { held: Boolean(manifest.pack?.revision) }));
@@ -608,8 +666,61 @@ export const update = async ({ positionals, flags }) => {
  * Update an instance, and its pack, on the way to starting it. An update that fails says what failed and starts the
  * mods already installed: a game or server that will not start because a host is down is worse than one a day behind.
  */
+export { UPDATE_WAITING } from '../review';
+
+/** Whether an instance's player reviews what an update would change before it is installed: its own word, or ender's. */
+export const reviewsUpdates = (manifest, config) => manifest.reviewUpdates ?? config.reviewUpdates ?? false;
+
+const askLine = async question => {
+	process.stdout.write(question);
+
+	for await (const line of console) return line;
+
+	return '';
+};
+
+/**
+ * For a player who reviews updates: what the update would change, and whether to take it. Asked at a terminal; with
+ * none to ask at, as from ender web or a desktop button, the update waits, and the launch goes on with what is
+ * installed. Answers whether to update.
+ */
+export const reviewUpdate = async (
+	manifest,
+	config,
+	{ ask = askLine, interactive = Boolean(process.stdin.isTTY), resolve } = {},
+) => {
+	step(`Reading what an update would change in ${manifest.name}, for you to review`);
+
+	const preview = await previewUpdate(manifest, config, { resolve });
+	const lines = previewLines(preview);
+
+	if (lines.length === 0) return true;
+
+	step(wouldChange(manifest.name));
+
+	for (const line of lines) info(`  ${line}`);
+
+	if (interactive && /^\s*(y|yes)?\s*$/i.test(await ask('Update before launching? [Y/n] '))) return true;
+
+	const going = manifest.type === 'server' ? 'ender server start' : 'ender launch';
+
+	info(`${UPDATE_WAITING}: "${going} ${manifest.name} --update --reviewed" takes it`);
+
+	return false;
+};
+
 export const updateBeforeStart = async (manifest, config, flags) => {
 	const going = manifest.type === 'server' ? 'starting' : 'launching';
+
+	if (reviewsUpdates(manifest, config) && !flags.reviewed) {
+		const taking = await reviewUpdate(manifest, config).catch(error => {
+			warn(`What an update would change could not be read (${error.message}); ${going} with what is installed`);
+
+			return false;
+		});
+
+		if (!taking) return;
+	}
 
 	try {
 		const result = await updateInstance(manifest, config, { flags });

@@ -860,13 +860,14 @@ describe('every line the page has ender run', () => {
 		await send('POST', '/api/instances/family/drop', { specs: ['gh:me/mod'] });
 		await send('POST', '/api/instances/family/update');
 		await send('POST', '/api/instances/family/launch', { update: true });
+		await send('POST', '/api/instances/family/launch', { update: true, reviewed: true });
 		await send('DELETE', '/api/instances/family');
 		await send('POST', '/api/upgrade');
 		await Promise.all(jobs.list().map(job => job.finished));
 
 		const lines = [...ran, ...started];
 
-		expect(lines.length).toBe(26);
+		expect(lines.length).toBe(27);
 
 		for (const argv of lines) {
 			const line = commandLine(argv);
