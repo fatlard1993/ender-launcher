@@ -290,6 +290,46 @@ describe('blaming the code a crash went through', () => {
 		});
 	});
 
+	test("Quilt's breakage blames the mod that declared it, by the display name its own jar gives, and no one for a name two jars share", async () => {
+		const modsDir = join(home, 'mods');
+
+		await mkdir(modsDir, { recursive: true });
+
+		const indium = await jar(home, {
+			'quilt.mod.json': JSON.stringify({ quilt_loader: { metadata: { name: 'Indium' } } }),
+		});
+		const sodium = await jar(home, { 'fabric.mod.json': JSON.stringify({ name: 'Sodium' }) });
+		const twins = [
+			await jar(home, { 'fabric.mod.json': '{"name": "Twin"}' }),
+			await jar(home, { 'fabric.mod.json': '{"name": "twin"}' }),
+		];
+
+		await rename(indium, join(modsDir, 'indium.jar'));
+		await rename(sodium, join(modsDir, 'sodium.jar'));
+		await rename(twins[0], join(modsDir, 'twin-a.jar'));
+		await rename(twins[1], join(modsDir, 'twin-b.jar'));
+
+		const entry = (key, filename) => ({ key, source: 'modrinth', id: key.split(':')[1], version: '1.0', filename });
+		const lock = {
+			mods: [
+				entry('modrinth:indium', 'indium.jar'),
+				entry('modrinth:sodium', 'sodium.jar'),
+				entry('modrinth:twin-a', 'twin-a.jar'),
+				entry('modrinth:twin-b', 'twin-b.jar'),
+			],
+		};
+		const owners = await codeOwners(modsDir, lock);
+		const breaks = text => diagnose({ texts: { crashReport: text }, lock, ...owners }).findings[0];
+
+		expect(owners.namedOf('Sodium').key).toBe('modrinth:sodium');
+		expect(breaks('Indium breaks all versions of sodium, which is present!')).toMatchObject({
+			rule: 'breaks',
+			mods: [{ key: 'modrinth:indium', by: 'name' }],
+			fix: ['ender drop mr:indium'],
+		});
+		expect(breaks('Twin breaks all versions of sodium, which is present!')).toMatchObject({ mods: [], fix: [] });
+	});
+
 	test('a Mixin failure that names no installed mod is blamed on the jar declaring its config', async () => {
 		const { lock, owners } = await installed();
 		const [finding] = diagnose({

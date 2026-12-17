@@ -7,6 +7,7 @@ import { version } from '../../package.json';
 import * as instances from '../instance';
 import { lockChanges, readHistory, readLastGood, readLaunches } from '../instance/history';
 import { readJson } from '../json';
+import { parseLeniently } from '../mods/metadata';
 import { specFor } from '../mods/spec';
 import { done, fail, info, paint, step, warn } from '../out';
 import { paths } from '../paths';
@@ -45,13 +46,32 @@ const changeLines = changes => [
 /** How much of a jar bundled inside a mod is read to list its classes. */
 const NESTED_MOST = 32 * 1024 * 1024;
 
+/** The name a jar's own Fabric or Quilt metadata gives its mod, as Quilt prints it in its errors; none for others. */
+const displayNameIn = async (path, names) => {
+	for (const [file, nameOf] of [
+		['quilt.mod.json', json => json.quilt_loader?.metadata?.name],
+		['fabric.mod.json', json => json.name],
+	]) {
+		if (!names.includes(file)) continue;
+
+		const bytes = await readEntry(path, file).catch(() => undefined);
+		const name = bytes && nameOf(parseLeniently(bytes.toString('utf8')) ?? {});
+
+		if (typeof name === 'string' && name.trim()) return name.trim();
+	}
+
+	return undefined;
+};
+
 /**
  * Which installed mod holds each class and each Mixin config, by the names in its jar and in the jars it bundles, one
- * level in, where Fabric API keeps its modules. A jar that cannot be read holds nothing here.
+ * level in, where Fabric API keeps its modules, and which goes by each display name its own metadata gives: none for a
+ * name two jars share. A jar that cannot be read holds nothing here.
  */
 export const codeOwners = async (modsDir, lock) => {
 	const classes = new Map();
 	const configs = new Map();
+	const named = new Map();
 	const note = (names, entry) => {
 		for (const name of names) {
 			if (name.endsWith('.class')) classes.set(name.slice(0, -6).replaceAll('/', '.'), entry);
@@ -67,6 +87,10 @@ export const codeOwners = async (modsDir, lock) => {
 
 		note(names, entry);
 
+		const name = (await displayNameIn(path, names))?.toLowerCase();
+
+		if (name) named.set(name, named.has(name) ? undefined : entry);
+
 		for (const inner of names.filter(name => /^META-INF\/jars\/[^/]+\.jar$/.test(name))) {
 			const bytes = await readEntry(path, inner, NESTED_MOST).catch(() => undefined);
 
@@ -78,7 +102,11 @@ export const codeOwners = async (modsDir, lock) => {
 		}
 	}
 
-	return { jarOf: name => classes.get(name), configOf: name => configs.get(name) };
+	return {
+		jarOf: name => classes.get(name),
+		configOf: name => configs.get(name),
+		namedOf: name => named.get(name.trim().toLowerCase()),
+	};
 };
 
 /** The newest launch that did not close on its own, read for why: what the diagnosis gives, with the launch itself. */

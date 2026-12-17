@@ -78,8 +78,8 @@ export const RULES = [
 	{
 		id: 'breaks',
 		pattern: /^[\s-]*(.+?) breaks (?:all versions|version \S+) of (?:[\w.-]+:)?([\w.-]+), which is present!$/gm,
+		named: ([, declared]) => [declared],
 		say: ([, declared, other]) => `${declared} declares that it cannot run with ${other}`,
-		fix: () => [],
 	},
 	{
 		id: 'wrong-loader',
@@ -264,7 +264,8 @@ const backOrOut = blamed =>
 /**
  * What the game left behind, read for every rule: `texts` the crash report, the JVM's report and the log, each as
  * text; `lock` and `idsByChecksum` to tell which installed mod a mod id is; `changes` what changed since the last
- * good launch, as lockChanges gives it; `memoryMax` the megabytes the game was given.
+ * good launch, as lockChanges gives it; `memoryMax` the megabytes the game was given; `jarOf`, `configOf` and
+ * `namedOf` the installed mod behind a class, a Mixin config and a display name, as codeOwners reads them.
  */
 export const diagnose = ({
 	texts,
@@ -275,6 +276,7 @@ export const diagnose = ({
 	memoryMax = 4096,
 	jarOf = () => undefined,
 	configOf = () => undefined,
+	namedOf = () => undefined,
 }) => {
 	const owners = ownersOf(lock, idsByChecksum);
 	const changed = changes?.changed ?? [];
@@ -288,6 +290,10 @@ export const diagnose = ({
 			for (const match of plain.matchAll(rule.pattern)) {
 				const blamed = [
 					...[...new Set(rule.mods?.(match).filter(Boolean) ?? [])].map(id => blamedMod(id, owners, changed)),
+					...(rule.named?.(match) ?? [])
+						.map(namedOf)
+						.filter(Boolean)
+						.map(entry => blamedEntry(entry, changed, { by: 'name' })),
 					...(rule.files?.(match) ?? [])
 						.map(path => lock?.mods?.find(entry => entry.filename === fileName(path)))
 						.filter(Boolean)
