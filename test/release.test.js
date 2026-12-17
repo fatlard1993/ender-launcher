@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, test } from 'bun:test';
 
 import { formula, sumsOf } from '../scripts/formula';
+import { aurPackage } from '../scripts/pkgbuild';
 
 const sums = sumsOf(
 	['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'windows-x64.exe']
@@ -77,5 +78,45 @@ describe('install.sh', () => {
 
 	test('downloads for macOS 13', async () => {
 		expect((await onMac('13.6.1')).output).toContain('Downloading ender-darwin-arm64');
+	});
+});
+
+describe("the AUR's ender-bin", () => {
+	const license = 'f'.repeat(64);
+	const { pkgbuild, srcinfo } = aurPackage('0.2.0', sums, license);
+
+	test('says in .SRCINFO what bash reads out of its PKGBUILD, which the AUR shows in its place', async () => {
+		const read = Bun.spawnSync([
+			'bash',
+			'-c',
+			`set -e; eval "$1"; for name in pkgver pkgdesc url; do echo "$name = \${!name}"; done
+			for name in arch license provides conflicts options source sha256sums source_x86_64 sha256sums_x86_64 source_aarch64 sha256sums_aarch64; do
+				eval 'for value in "\${'$name'[@]}"; do echo "$name = $value"; done'
+			done`,
+			'bash',
+			pkgbuild,
+		]);
+
+		expect(read.exitCode).toBe(0);
+
+		const lines = srcinfo.split('\n').map(line => line.trim());
+
+		for (const line of read.stdout.toString().trim().split('\n')) expect(lines).toContain(line);
+	});
+
+	test("installs each architecture's binary, checked by the release's sha256, as /usr/bin/ender", () => {
+		expect(pkgbuild).toContain(
+			`source_x86_64=("ender-0.2.0-x86_64::https://github.com/fatlard1993/ender-launcher/releases/download/v0.2.0/ender-linux-x64")`,
+		);
+		expect(pkgbuild).toContain(`sha256sums_x86_64=('${sums.get('ender-linux-x64')}')`);
+		expect(pkgbuild).toContain(`sha256sums_aarch64=('${sums.get('ender-linux-arm64')}')`);
+		expect(pkgbuild).toContain(`sha256sums=('${license}')`);
+		expect(pkgbuild).toContain('install -D -m755 "ender-${pkgver}-${CARCH}" "${pkgdir}/usr/bin/ender"');
+	});
+
+	test('refuses a release with a Linux binary missing from its sums', () => {
+		expect(() => aurPackage('0.2.0', sumsOf(`${'0'.repeat(64)}  ender-linux-x64`), license)).toThrow(
+			'No sha256 for ender-linux-arm64',
+		);
 	});
 });

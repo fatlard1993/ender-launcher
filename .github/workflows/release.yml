@@ -162,3 +162,22 @@ jobs:
           git add Formula/ender.rb
           git commit -qm "ender ${GITHUB_REF_NAME#v}"
           git push -q
+      - name: aur
+        env:
+          AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}
+        run: |
+          if [ -z "$AUR_SSH_KEY" ]; then echo 'No AUR_SSH_KEY secret, so the AUR package is left as it was'; exit 0; fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$AUR_SSH_KEY" > ~/.ssh/aur
+          chmod 600 ~/.ssh/aur
+          # AUR's host key, as aur.archlinux.org publishes its fingerprint: SHA256:RFzBCUItH9LZS0cKB5UE6ceAYhBD5C8GeOBip8Z11+4
+          echo 'aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN' >> ~/.ssh/known_hosts
+          export GIT_SSH_COMMAND='ssh -i ~/.ssh/aur -o IdentitiesOnly=yes'
+          git clone -q ssh://aur@aur.archlinux.org/ender-bin.git aur
+          bun scripts/pkgbuild.js "${GITHUB_REF_NAME#v}" dist/SHA256SUMS LICENSE aur
+          cd aur
+          git config user.name 'ender-launcher'
+          git config user.email 'ender-launcher@users.noreply.github.com'
+          git add PKGBUILD .SRCINFO
+          git commit -qm "ender ${GITHUB_REF_NAME#v}"
+          git push -q origin HEAD:master
