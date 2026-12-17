@@ -24,11 +24,22 @@ export const isCompiled = (main = Bun.main) => main.startsWith('/$bunfs/') || ma
 /** Whether Homebrew keeps this binary, in its Cellar, where only brew should replace it. */
 export const isBrewed = (path = process.execPath) => path.includes('/Cellar/');
 
-/** Who replaces this ender: itself, Homebrew, or git in the checkout it runs from. */
+/** Whether a system package keeps this binary, in /usr/bin, which only its package manager should write to. */
+export const isPackaged = (path = process.execPath) => path.startsWith('/usr/bin/');
+
+/** What brings up to date an ender that something other than itself replaces, by who that is. */
+export const KEPT_BY = {
+	brew: 'Homebrew installed this ender; brew upgrade ender brings it up to date',
+	package: 'A system package installed this ender in /usr/bin; the package manager that installed it brings it up to date',
+	checkout: 'This ender runs from a checkout; git pull brings it up to date',
+};
+
+/** Who replaces this ender: itself, Homebrew, a system package, or git in the checkout it runs from. */
 export const whoUpgrades = ({ compiled = isCompiled(), path = process.execPath } = {}) => {
 	if (!compiled) return 'checkout';
+	if (isBrewed(path)) return 'brew';
 
-	return isBrewed(path) ? 'brew' : 'self';
+	return isPackaged(path) ? 'package' : 'self';
 };
 
 /** The app bundle this binary is the executable of, as a disk image installs it; undefined outside one. */
@@ -73,7 +84,8 @@ export const upgrade = async (
 		);
 	}
 
-	if (isBrewed(execPath)) throw new Error('Homebrew installed this ender; brew upgrade ender brings it up to date');
+	if (isBrewed(execPath)) throw new Error(KEPT_BY.brew);
+	if (isPackaged(execPath)) throw new Error(KEPT_BY.package);
 
 	const app = appBundleOf(execPath);
 

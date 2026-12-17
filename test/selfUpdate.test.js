@@ -88,7 +88,7 @@ describe('a release binary brought up to date before a launch', () => {
 });
 
 describe('bringing ender up to date before a launch', () => {
-	test('goes the way it was installed, leaves Homebrew to brew, and never stops the launch', async () => {
+	test('goes the way it was installed, leaves Homebrew and system packages to their own, and never stops the launch', async () => {
 		const asked = [];
 		const pull = async directory => (asked.push(['pull', directory]), true);
 		const replace = async () => (asked.push(['replace']), true);
@@ -96,6 +96,7 @@ describe('bringing ender up to date before a launch', () => {
 		expect(await upgradeBeforeLaunch({ who: 'checkout', checkout: '/ender', pull, replace })).toBe(true);
 		expect(await upgradeBeforeLaunch({ who: 'self', pull, replace })).toBe(true);
 		expect(await upgradeBeforeLaunch({ who: 'brew', pull, replace })).toBe(false);
+		expect(await upgradeBeforeLaunch({ who: 'package', pull, replace })).toBe(false);
 		expect(asked).toEqual([['pull', '/ender'], ['replace']]);
 
 		const offline = async () => {

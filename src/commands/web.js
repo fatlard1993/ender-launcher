@@ -19,7 +19,7 @@ import { organizationsOf, signedInAs } from '../githubAccount';
 import { fileIndexIssue, modLink } from '../indexIssues';
 import { setStar, starredRepositories } from '../stars';
 import { REPOSITORY, gistOf } from './packSource';
-import { appBundleOf, isCompiled, latestRelease, whoUpgrades } from './upgrade';
+import { KEPT_BY, appBundleOf, isCompiled, latestRelease, whoUpgrades } from './upgrade';
 
 export const PORT = 7460;
 
@@ -448,15 +448,7 @@ export const webApi = ({
 			const how = upgradedBy();
 
 			if (how !== 'self') {
-				return json(
-					{
-						error:
-							how === 'brew'
-								? 'Homebrew installed this ender; brew upgrade ender brings it up to date'
-								: 'This ender runs from a checkout; git pull brings it up to date',
-					},
-					409,
-				);
+				return json({ error: KEPT_BY[how] }, 409);
 			}
 
 			return startJob(['upgrade'], { title: 'Upgrading ender' });

@@ -1,7 +1,7 @@
 import { dirname } from 'node:path';
 
 import { version } from '../package.json';
-import { latestRelease, upgrade, whoUpgrades } from './commands/upgrade';
+import { KEPT_BY, latestRelease, upgrade, whoUpgrades } from './commands/upgrade';
 import { detail, step, warn } from './out';
 
 /** Set on the launch an upgrade starts again, so the new ender does not upgrade and start again in turn. */
@@ -60,8 +60,8 @@ export const upgradeBeforeLaunch = async ({
 	replace = replaceBinary,
 } = {}) => {
 	try {
-		if (who === 'brew') {
-			detail('Homebrew keeps this ender; brew upgrade ender brings it up to date');
+		if (who === 'brew' || who === 'package') {
+			detail(KEPT_BY[who]);
 
 			return false;
 		}
