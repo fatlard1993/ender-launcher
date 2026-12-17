@@ -15,6 +15,7 @@
 		"./indexIssues": "./src/indexIssues.js",
 		"./metadata": "./src/mods/metadata.js",
 		"./packwiz": "./src/instance/packwiz.js",
+		"./played": "./src/played.js",
 		"./scan": "./src/mods/capabilities.js",
 		"./scannerVersion": "./src/mods/scannerVersion.js",
 		"./range": "./src/mods/range.js",

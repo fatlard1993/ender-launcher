@@ -4,7 +4,7 @@ import { join, relative } from 'node:path';
 
 import { sayIfNewer } from '../format';
 import { readJson, writeJson } from '../json';
-import { instanceDir, lockPath, manifestPath, paths } from '../paths';
+import { instanceDir, lockPath, manifestPath, paths, playedPath } from '../paths';
 
 export const INSTANCE_NAME = /^\w[\w.-]{0,63}$/;
 
@@ -103,6 +103,19 @@ export const write = async manifest => {
 export const readLock = async name => readJson(lockPath(name), { mods: [] });
 
 export const writeLock = async (name, lock) => writeJson(lockPath(name), lock);
+
+/** How long an instance's game has been open, in milliseconds, over every launch ender made of it. */
+export const readPlayed = async name => (await readJson(playedPath(name), { ms: 0 })).ms;
+
+/** Counts a session toward an instance's play, answering its play before and after. */
+export const addPlayed = async (name, ms) => {
+	const before = await readPlayed(name);
+	const after = before + ms;
+
+	await writeJson(playedPath(name), { ms: after });
+
+	return { before, after };
+};
 
 export const list = async () => {
 	const entries = await readdir(paths.instances).catch(() => []);

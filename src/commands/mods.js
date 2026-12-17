@@ -895,10 +895,36 @@ export const authorsOf = (mods, entries) => {
 	return { authors: [...authors.values()].sort((a, b) => b.mods.length - a.mods.length), unsupported, elsewhere };
 };
 
+const makersOf = async (manifest, config) => {
+	const lock = await instances.readLock(manifest.name);
+
+	return authorsOf([...manifest.mods, ...lock.mods], await listing({ index: config.index }));
+};
+
+/** What the closing game says once an instance's play passes `hours`, a mark in THANK_AT. */
+export const thankTheMakers = async (manifest, config, hours, notify) => {
+	let authors;
+
+	try {
+		({ authors } = await makersOf(manifest, config));
+	} catch (error) {
+		warn(`The index could not say who made ${manifest.name}'s mods: ${error.message}`);
+
+		return;
+	}
+
+	if (authors.length === 0) return;
+
+	const takeSupport =
+		authors.length === 1 ? 'One author of its mods takes support' : `${authors.length} authors of its mods take support`;
+
+	info(`${hours} hours in ${manifest.name}. ${takeSupport}: ender support -i ${manifest.name}`);
+	await notify?.(`${hours} hours in ${manifest.name}`, `${takeSupport}. Its card in ender web names them.`);
+};
+
 export const support = async ({ flags }) => {
 	const { manifest, config } = await targetInstance(flags.instance);
-	const lock = await instances.readLock(manifest.name);
-	const found = authorsOf([...manifest.mods, ...lock.mods], await listing({ index: config.index }));
+	const found = await makersOf(manifest, config);
 
 	if (flags.json) {
 		info(JSON.stringify(found));

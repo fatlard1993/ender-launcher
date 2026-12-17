@@ -8,10 +8,11 @@ import { launch } from '../launch';
 import { resolvePlan } from '../meta/resolve';
 import { desktopNotifier } from '../notify';
 import { done, fail, info, paint, step, warn } from '../out';
+import { markPassed } from '../played';
 import { AlreadyRunning, claimLaunch, raiseWindow } from '../running';
 import { relaunch, UPGRADED, upgradeBeforeLaunch } from '../selfUpdate';
 import { settingsFor, targetInstance } from './context';
-import { updateBeforeStart } from './mods';
+import { thankTheMakers, updateBeforeStart } from './mods';
 import { provisionServer, startServer } from './serve';
 
 const planFor = async (manifest, side, features) =>
@@ -147,7 +148,8 @@ const startClient = async (manifest, config, settings, flags, notify) => {
 
 	if (intent.quickPlay.server) step(`Joining ${intent.quickPlay.server} on launch`);
 
-	return launch(plan, manifest, {
+	const before = await instances.readPlayed(manifest.name).catch(() => undefined);
+	const code = await launch(plan, manifest, {
 		...settings,
 		quickPlay: intent.quickPlay,
 		resolution: intent.resolution,
@@ -156,6 +158,11 @@ const startClient = async (manifest, config, settings, flags, notify) => {
 		dryRun: flags.dryRun,
 		notify,
 	});
+	const mark = before === undefined ? undefined : markPassed(before, await instances.readPlayed(manifest.name));
+
+	if (mark) await thankTheMakers(manifest, config, mark, notify);
+
+	return code;
 };
 
 /** What the launcher would run, and where every piece of it came from. */

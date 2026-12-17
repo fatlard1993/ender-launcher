@@ -559,6 +559,7 @@ export const webApi = ({
 			return startJob(['update', '--instance', name], { title: `Updating ${name}`, ...named });
 		}
 
+		if (verb === 'support' && method === 'GET') return answerJson(['support', '--json', '--instance', name]);
 		if (verb === 'revisions' && method === 'GET') return answerJson(['revision', '--json', '--instance', name]);
 		if (verb === 'revision' && method === 'POST') {
 			const { revision } = await bodyOf(request);

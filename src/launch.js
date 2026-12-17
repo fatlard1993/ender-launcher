@@ -3,6 +3,7 @@ import { delimiter, join } from 'node:path';
 
 import { version } from '../package.json';
 import { profileFor } from './auth';
+import { addPlayed } from './instance';
 import { selectJava } from './java';
 import { paths } from './paths';
 import { detail, done, fail, step, warn } from './out';
@@ -108,6 +109,9 @@ export const launch = async (plan, instance, options) => {
 
 	const code = await child.exited;
 
+	await addPlayed(instance.name, Date.now() - started).catch(error =>
+		warn(`This session was not counted toward ${instance.name}'s play time: ${error.message}`),
+	);
 	await sayHowItEnded(instance, code, started, options.notify);
 
 	return code;

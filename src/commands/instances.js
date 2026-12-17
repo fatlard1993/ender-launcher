@@ -16,11 +16,12 @@ import { done, info, paint, plural, step, warn } from '../out';
 import { publishPack } from '../gist';
 import { fileIndexIssue } from '../indexIssues';
 import { paths } from '../paths';
+import { hoursOf } from '../played';
 import { parseModSpec, refineModSpec, refuseUnplaced, syncInstance } from './mods';
 import { fetchPack, follows, isRemote, resolveSpecs, sourceOf } from './packSource';
 import { NO_INSTANCES, targetInstance } from './context';
 
-const instanceSummary = (manifest, config) => ({
+const instanceSummary = async (manifest, config) => ({
 	name: manifest.name,
 	type: manifest.type,
 	minecraft: manifest.minecraft,
@@ -28,6 +29,7 @@ const instanceSummary = (manifest, config) => ({
 	gameDir: manifest.gameDir,
 	account: manifest.account,
 	active: manifest.name === config.activeInstance,
+	playedMs: await instances.readPlayed(manifest.name),
 	...(manifest.pack ? { pack: { source: manifest.pack.source, revision: manifest.pack.revision ?? null } } : {}),
 });
 
@@ -41,7 +43,7 @@ export const ls = async ({ flags = {} } = {}) => {
 	}
 
 	if (flags.json) {
-		info(JSON.stringify(found.map(manifest => instanceSummary(manifest, config))));
+		info(JSON.stringify(await Promise.all(found.map(manifest => instanceSummary(manifest, config)))));
 
 		return 0;
 	}
@@ -160,7 +162,7 @@ export const info_ = async ({ positionals, flags }) => {
 		// shader packs, and the pack it follows with the mods that came from it
 		info(
 			JSON.stringify({
-				...instanceSummary(manifest, await readConfig()),
+				...(await instanceSummary(manifest, await readConfig())),
 				mods: manifest.mods,
 				installed: lock.mods,
 				chosen: manifest.chosen ?? [],
@@ -178,6 +180,7 @@ export const info_ = async ({ positionals, flags }) => {
 	info(`  loader     ${manifest.loader?.type ?? 'vanilla'} ${manifest.loader?.version ?? ''}`);
 	info(`  game dir   ${manifest.gameDir}`);
 	info(`  mods       ${manifest.mods.length} declared, ${lock.mods.length} installed`);
+	if (manifest.type === 'client') info(`  played     ${plural(hoursOf(await instances.readPlayed(manifest.name)), 'hour')}`);
 
 	for (const mod of lock.mods) {
 		info(`    ${mod.requested ? ' ' : paint.dim('+')} ${mod.name} ${paint.dim(mod.version)}`);
