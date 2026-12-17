@@ -5,7 +5,7 @@ import * as instances from '../instance';
 import { readMods } from '../mods/metadata';
 import { done, fail, info, paint } from '../out';
 import { THANK_AT, hoursOf } from '../played';
-import { affiliation, holdsNewPair, markReached, picked, suggestable } from '../suggest';
+import { affiliation, askToSuggest, holdsNewPair, markReached, picked, suggestable } from '../suggest';
 import { targetInstance } from './context';
 
 /**
@@ -28,9 +28,6 @@ export const suggestableIn = async manifest => {
 	return { list: suggestable(lock, modsOf), affiliated: affiliation(modsOf) };
 };
 
-const ask = (name, hours) =>
-	`You've played ${hours} hours on ${name} now. Some of the mods you play with aren't officially affiliated: would you like to help other players by suggesting any of these that really complement each other?`;
-
 /**
  * After a play mark, the offer to suggest an instance's mods: made once, and again at later marks only to a player who
  * took it up, so a player who never does is not asked at every mark. Answers whether it was made.
@@ -44,7 +41,7 @@ export const offerSuggesting = async (manifest, hours, notify, { list } = {}) =>
 
 	if (mods.length < 2) return false;
 
-	info(`${ask(manifest.name, hours)} ender suggest -i ${manifest.name}`);
+	info(`${askToSuggest(manifest.name, hours)} ender suggest -i ${manifest.name}`);
 	await notify?.(`Suggest ${manifest.name}'s mods?`, 'Help other players find mods that go well together.');
 	await instances.writeSuggesting(manifest.name, { ...state, asked: true });
 
@@ -88,7 +85,9 @@ export const suggest = async ({ positionals, flags }, { file = fileIndexIssue } 
 			return 0;
 		}
 
-		info(hours ? ask(manifest.name, hours) : `The mods of ${manifest.name} you could suggest go well together:`);
+		info(
+			hours ? askToSuggest(manifest.name, hours) : `The mods of ${manifest.name} you could suggest go well together:`,
+		);
 
 		for (const [index, entry] of list.entries()) info(`  ${paint.dim(String(index + 1).padStart(2))} ${entry.key}`);
 

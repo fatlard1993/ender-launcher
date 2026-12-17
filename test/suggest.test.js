@@ -71,6 +71,12 @@ describe('the mods a player can suggest', () => {
 		});
 	});
 
+	test("reach nothing but the marks of play, so ender web's page can run them in a browser", async () => {
+		const source = await Bun.file('src/suggest.js').text();
+
+		expect(source.match(/^import .*$/gm)).toEqual(["import { THANK_AT, hoursOf } from './played';"]);
+	});
+
 	test('carry the highest mark of play reached, and none before the first', () => {
 		expect(markReached(10 * HOUR - 1)).toBeUndefined();
 		expect(markReached(10 * HOUR)).toBe(10);

@@ -422,6 +422,33 @@ describe('ender web', () => {
 		]);
 	});
 
+	test("suggests only two or more mods the index lists, each by its key, as the player's own ender suggest", async () => {
+		const ran = [];
+		const api = webApi({
+			run: async args => {
+				ran.push(args);
+
+				return { code: 0, stdout: '{}', stderr: '' };
+			},
+		});
+		const post = body =>
+			api(request('/api/instances/family/suggest', { method: 'POST', origin: ORIGIN, body: JSON.stringify(body) }));
+
+		for (const bad of [
+			{},
+			{ mods: ['github:a/b'] },
+			{ mods: ['github:a/b', 'modrinth:sodium'] },
+			{ mods: ['github:a/b', 'github:../x'] },
+			{ mods: ['github:a/b', '--instance'] },
+			{ mods: 'github:a/b github:c/d' },
+		]) {
+			expect((await post(bad)).status).toBe(400);
+		}
+
+		expect((await post({ mods: ['github:a/b', 'gitlab:g/s/p'] })).status).toBe(200);
+		expect(ran).toEqual([['suggest', 'github:a/b', 'gitlab:g/s/p', '--json', '--instance', 'family']]);
+	});
+
 	test('trusts a held-back jar only by its hash, then installs it by syncing the instance the job was for', async () => {
 		const { jobs, started } = await fakeJobs(1);
 		const trusted = [];
@@ -844,6 +871,8 @@ describe('every line the page has ender run', () => {
 		await api(request('/api/instances/family'));
 		await api(request('/api/instances/family/support'));
 		await api(request('/api/instances/family/crash'));
+		await api(request('/api/instances/family/suggest'));
+		await send('POST', '/api/instances/family/suggest', { mods: ['github:a/b', 'codeberg:c/d'] });
 		await api(request('/api/instances/family/history'));
 		await api(request('/api/players'));
 		await send('POST', '/api/players', { name: 'Steve' });
@@ -867,7 +896,7 @@ describe('every line the page has ender run', () => {
 
 		const lines = [...ran, ...started];
 
-		expect(lines.length).toBe(27);
+		expect(lines.length).toBe(29);
 
 		for (const argv of lines) {
 			const line = commandLine(argv);

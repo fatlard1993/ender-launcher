@@ -559,6 +559,17 @@ export const webApi = ({
 
 		if (verb === 'support' && method === 'GET') return answerJson(['support', '--json', '--instance', name]);
 		if (verb === 'crash' && method === 'GET') return answerJson(['crash', '--json', '--instance', name]);
+		if (verb === 'suggest' && method === 'GET') return answerJson(['suggest', '--json', '--instance', name]);
+		if (verb === 'suggest' && method === 'POST') {
+			const { mods } = await bodyOf(request);
+			const listed = key => /^(github|codeberg|gitlab):/.test(key) && optionalKey(key);
+
+			if (!Array.isArray(mods) || mods.length < 2 || !mods.every(listed)) {
+				return json({ error: 'A suggestion names two or more mods the index lists, by their keys' }, 400);
+			}
+
+			return answerJson(['suggest', ...mods, '--json', '--instance', name]);
+		}
 		if (verb === 'history' && method === 'GET') return answerJson(['history', '--json', '--instance', name]);
 		if (verb === 'revisions' && method === 'GET') return answerJson(['revision', '--json', '--instance', name]);
 		if (verb === 'revision' && method === 'POST') {

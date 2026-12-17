@@ -22,6 +22,7 @@
 		"./scannerVersion": "./src/mods/scannerVersion.js",
 		"./range": "./src/mods/range.js",
 		"./rank": "./src/mods/rank.js",
+		"./suggest": "./src/suggest.js",
 		"./spec": "./src/mods/spec.js",
 		"./support": "./src/mods/support.js",
 		"./web": "./src/commands/web.js"

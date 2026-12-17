@@ -44,6 +44,10 @@ export const suggestable = (lock, modsOf) => {
 	return chosen.filter(one => chosen.some(other => other !== one && !affiliated(one, other)));
 };
 
+/** What ender asks a player at a play mark, in the terminal and on the instance's card alike. */
+export const askToSuggest = (name, hours) =>
+	`You've played ${hours} hours on ${name} now. Some of the mods you play with aren't officially affiliated: would you like to help other players by suggesting any of these that really complement each other?`;
+
 /** The highest play mark an instance has reached, in hours; undefined before the first. */
 export const markReached = ms => THANK_AT.findLast(hours => hoursOf(ms) >= hours);
 
