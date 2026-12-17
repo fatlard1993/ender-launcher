@@ -13,7 +13,14 @@ const idsIn = text => [...text.matchAll(/\(([a-z][\w.-]*)\)/g)].map(([, id]) => 
 
 /** Fabric names a dependency it found as 'Name' (id), and one it did not find by its bare id. */
 const neededIn = line =>
-	/of (?:mod )?'[^']*' \(([\w.-]+)\)|of ([\w.-]+), which is missing/.exec(line)?.slice(1).find(Boolean);
+	/of (?:mod )?'[^']*' \(([\w.-]+)\)|of (?:[\w.-]+:)?([\w.-]+), (?:which|but)/.exec(line)?.slice(1).find(Boolean);
+
+/** A file a loader names, by its name alone, as a lock entry keeps it. */
+const fileName = path => path.trim().split(/[\\/]/).at(-1);
+
+/** The loaders a mods folder can hold a jar for, as NeoForge names the one a jar it cannot load is for. */
+const WRONG_LOADER =
+	/File (\S+?) (?:is an? (Fabric|Quilt|LiteLoader) mod|is for (Minecraft Forge) or an older version of NeoForge|is for an old version of (Minecraft Forge)|is a (Bukkit) or Bukkit-implementor[^\n]*? plugin),? and cannot be loaded/g;
 
 /** The two mods of an incompatibility, the one that declared it first: Fabric's 'Name' (id), NeoForge's 'id'. */
 const clashIn = line => {
@@ -36,8 +43,8 @@ export const RULES = [
 	},
 	{
 		id: 'wrong-dependency-version',
-		pattern: /^.*requires .* but only the wrong versions? (?:is|are) present.*$/gm,
-		mods: ([line]) => idsIn(line),
+		pattern: /^.*requires .* but only (?:the |a )?(?:wrong|different) versions? (?:is|are) present.*$/gm,
+		mods: ([line]) => [...new Set([...idsIn(line), neededIn(line)])],
 		say: () => 'A mod needs another at a version this instance does not have',
 		fix: () => ['ender update'],
 	},
@@ -69,6 +76,36 @@ export const RULES = [
 				.map(mod => `ender drop ${mod.spec}`),
 	},
 	{
+		id: 'breaks',
+		pattern: /^[\s-]*(.+?) breaks (?:all versions|version \S+) of (?:[\w.-]+:)?([\w.-]+), which is present!$/gm,
+		say: ([, declared, other]) => `${declared} declares that it cannot run with ${other}`,
+		fix: () => [],
+	},
+	{
+		id: 'wrong-loader',
+		pattern: WRONG_LOADER,
+		files: ([, path]) => [path],
+		say: ([, path, mod, forge, oldForge, bukkit]) =>
+			`${fileName(path)} is ${bukkit ? 'a Bukkit plugin' : `for ${mod ?? forge ?? oldForge}`}, not this instance's loader`,
+	},
+	{
+		id: 'mixin-config',
+		pattern:
+			/A mixin config named (\S+) was declared in (\S+), but doesn't exist|A mixin config named (\S+) is provided by both (\S+) and (\S+)/g,
+		files: ([, , declaredIn, , first, second]) => [declaredIn ?? first, second].filter(Boolean),
+		say: ([, missing, , doubled]) =>
+			missing
+				? `A mod declares a Mixin config, ${missing}, that its jar does not hold`
+				: `Two mods hold the same Mixin config, ${doubled}`,
+	},
+	{
+		id: 'dangling-entrypoint',
+		pattern:
+			/File (\S+) contains mod entrypoint class (\S+) for mod with id (\S+), which does not exist or is not in the same file/g,
+		files: ([, path]) => [path],
+		say: ([, path, , id]) => `${fileName(path)} starts a mod, ${id}, that it does not hold: a broken build`,
+	},
+	{
 		id: 'duplicate',
 		pattern:
 			/Mod ID: '([^']+)' from mod files:|Mod (\S+) is present in multiple files|Duplicate mods? found.*?\(([\w.-]+)\)/g,
@@ -90,6 +127,19 @@ export const RULES = [
 		mods: ([, a, b, c]) => [a ?? b ?? c],
 		say: () =>
 			"A mod could not change the game's code as it meant to, most often because another mod or the game version moved it",
+	},
+	{
+		id: 'dependency-wrong-side',
+		pattern: /^.*requires .* which is disabled for this environment.*$/gm,
+		mods: ([line]) => idsIn(line).slice(0, 1),
+		say: ([line]) => `A mod needs ${neededIn(line) ?? 'another'}, which loads only on the other side, client or server`,
+	},
+	{
+		id: 'dependency-blocked',
+		pattern: /^.*requires .* which can't be loaded due to other constraints.*$/gm,
+		say: ([line]) =>
+			`A mod needs ${neededIn(line) ?? 'another'}, which could not load for another problem in this list: answer that one first`,
+		fix: () => [],
 	},
 	{
 		id: 'java-too-old',
@@ -236,7 +286,13 @@ export const diagnose = ({
 
 		for (const rule of RULES) {
 			for (const match of plain.matchAll(rule.pattern)) {
-				const blamed = [...new Set(rule.mods?.(match).filter(Boolean) ?? [])].map(id => blamedMod(id, owners, changed));
+				const blamed = [
+					...[...new Set(rule.mods?.(match).filter(Boolean) ?? [])].map(id => blamedMod(id, owners, changed)),
+					...(rule.files?.(match) ?? [])
+						.map(path => lock?.mods?.find(entry => entry.filename === fileName(path)))
+						.filter(Boolean)
+						.map(entry => blamedEntry(entry, changed, { by: 'file' })),
+				];
 
 				if (BLAMED_BY_CODE.has(rule.id) && !blamed.some(mod => mod.key)) {
 					const byConfig = mixinConfigsIn(match[0]).map(configOf).find(Boolean);
@@ -274,6 +330,21 @@ export const diagnose = ({
 			said: `ender knows no message in it, but the crash went through ${suspect.spec ?? suspect.key}'s code, in ${suspect.inClass}`,
 			mods: [suspect],
 			fix: backOrOut([suspect]),
+		});
+	}
+
+	const frame =
+		findings.length === 0 ? /^# Problematic frame:\n# ([CV]) {2}\[([^\]+]+)/m.exec(texts.jvmCrash ?? '') : undefined;
+
+	if (frame) {
+		findings.push({
+			rule: 'jvm-crash',
+			said:
+				frame[1] === 'V'
+					? `Java itself crashed, in ${frame[2]}, with no mod's code under it; another Java build is the usual fix`
+					: `The game crashed in native code, ${frame[2]}, with no mod's code under it`,
+			mods: [],
+			fix: frame[1] === 'V' ? ['ender java list'] : [],
 		});
 	}
 

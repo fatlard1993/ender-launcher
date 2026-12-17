@@ -1,0 +1,28 @@
+---- Minecraft Crash Report ----
+// Quilt Loader 0.28.1
+
+Time: 2026-12-17 15:01:12
+Description: Quilt Loader failed to load mods
+
+== Errors ==
+
+Mod Menu requires any version of fabric-api, which is missing!
+
+Mod Menu is loaded from <mods>/modmenu-11.0.3.jar
+
+Iris requires version [0.6.0, ∞) of sodium, but only wrong versions are present:
+
+- version 0.5.11+mc1.21 from <mods>/sodium-0.5.11.jar
+
+Iris is loaded from <mods>/iris-1.8.1.jar
+
+Indium breaks all versions of sodium, which is present!
+
+Breaking mod's reason: Sodium 0.6 includes the Fabric Rendering API
+
+- <mods>/indium-1.0.35.jar
+- <mods>/sodium-0.5.11.jar
+
+Shiny Mod requires version [4.7, ∞) of software.bernie:geckolib, which is missing!
+
+Shiny Mod is loaded from <mods>/shinymod-2.0.0.jar

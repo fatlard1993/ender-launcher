@@ -380,11 +380,11 @@ describe('crashes as each loader and the JVM write them', () => {
 	const shiny = installed('github:example/shiny', 'shinymod', '2.0.0', 'shinymod-2.0.0.jar');
 	const mods = [
 		shiny,
-		installed('modrinth:sodium', 'sodium', '0.5.11+mc1.21', 'sodium.jar'),
-		installed('modrinth:iris', 'iris', '1.8.1', 'iris.jar'),
+		installed('modrinth:sodium', 'sodium', '0.5.11+mc1.21', 'sodium-0.5.11.jar'),
+		installed('modrinth:iris', 'iris', '1.8.1', 'iris-1.8.1-fabric.jar'),
 		installed('modrinth:indium', 'indium', '1.0.35', 'indium.jar'),
 		installed('modrinth:modmenu', 'modmenu', '11.0.3', 'modmenu.jar'),
-		installed('curseforge:oldmod', 'oldmod', '1.4.0', 'oldmod.jar'),
+		installed('curseforge:oldmod', 'oldmod', '1.4.0', 'oldmod-1.4.0.jar'),
 	];
 	const read = async (name, extra = {}) => {
 		const kinds = { log: 'log', txt: 'crashReport' };
@@ -473,6 +473,80 @@ describe('crashes as each loader and the JVM write them', () => {
 				jarOf: owner => (owner.startsWith('com.example.shiny.') ? shiny : undefined),
 			}),
 		).toEqual([expect.objectContaining({ rule: 'in-the-stack', mods: ['github:example/shiny'] })]);
+	});
+
+	test("Quilt's errors: the missing mod by its id under any maven group, a wrong version, and a breakage blaming no mod it names only by display name", async () => {
+		expect(await read('quilt-dependencies.txt')).toEqual([
+			expect.objectContaining({
+				rule: 'missing-dependency',
+				said: 'A mod needs fabric-api, which is not installed',
+				fix: ['ender add fabric-api'],
+			}),
+			expect.objectContaining({ rule: 'missing-dependency', fix: ['ender add geckolib'] }),
+			expect.objectContaining({ rule: 'wrong-dependency-version', mods: ['modrinth:sodium'], fix: ['ender update'] }),
+			{ rule: 'breaks', said: 'Indium declares that it cannot run with sodium', mods: [], fix: [] },
+		]);
+	});
+
+	test("Fabric's dependency on a mod for the other side, and one held back by another problem", async () => {
+		expect(await read('fabric-environment.log')).toEqual([
+			expect.objectContaining({
+				rule: 'dependency-wrong-side',
+				said: 'A mod needs shinymod, which loads only on the other side, client or server',
+				mods: ['shinyaddon'],
+			}),
+			{
+				rule: 'dependency-blocked',
+				said: 'A mod needs sodium, which could not load for another problem in this list: answer that one first',
+				mods: [],
+				fix: [],
+			},
+		]);
+	});
+
+	test("NeoForge's files it cannot load, a Mixin config a jar lacks, and an entrypoint for a mod not there, each blamed by its file", async () => {
+		expect(await read('neoforge-files.log')).toEqual([
+			expect.objectContaining({
+				rule: 'wrong-loader',
+				said: "iris-1.8.1-fabric.jar is for Fabric, not this instance's loader",
+				mods: ['modrinth:iris'],
+				fix: ['ender drop mr:iris'],
+			}),
+			expect.objectContaining({
+				rule: 'wrong-loader',
+				said: "oldmod-1.4.0.jar is for Minecraft Forge, not this instance's loader",
+				mods: ['curseforge:oldmod'],
+			}),
+			{
+				rule: 'wrong-loader',
+				said: "SomePlugin.jar is a Bukkit plugin, not this instance's loader",
+				mods: [],
+				fix: [],
+			},
+			expect.objectContaining({ rule: 'mixin-config', mods: ['github:example/shiny'] }),
+			expect.objectContaining({
+				rule: 'dangling-entrypoint',
+				said: 'sodium-0.5.11.jar starts a mod, sodiumx, that it does not hold: a broken build',
+				mods: ['modrinth:sodium'],
+			}),
+		]);
+	});
+
+	test("the JVM's crash with no mod under it: Java's own code, and native code, each said as such", async () => {
+		expect(await read('hs_err_pid-jvm.log')).toEqual([
+			{
+				rule: 'jvm-crash',
+				said: "Java itself crashed, in libjvm.so, with no mod's code under it; another Java build is the usual fix",
+				mods: [],
+				fix: ['ender java list'],
+			},
+		]);
+		expect(await read('hs_err_pid-native.log')).toEqual([
+			expect.objectContaining({
+				rule: 'jvm-crash',
+				said: "The game crashed in native code, libc.so.6, with no mod's code under it",
+			}),
+		]);
 	});
 
 	test('memory: the heap the game ran out of, and the system killing it from outside', async () => {

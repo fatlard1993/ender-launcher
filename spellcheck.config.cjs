@@ -130,6 +130,7 @@ module.exports = {
 		'jre',
 		'jsonl',
 		'autoupdate',
+		'bukkit',
 		'checkver',
 		'inno',
 		'iss',
