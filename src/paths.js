@@ -54,6 +54,8 @@ export const runningPath = name => join(instanceDir(name), 'running.json');
 
 export const playedPath = name => join(instanceDir(name), 'played.json');
 
+export const suggestingPath = name => join(instanceDir(name), 'suggesting.json');
+
 export const historyPath = name => join(instanceDir(name), 'history.jsonl');
 
 export const launchesPath = name => join(instanceDir(name), 'launches.jsonl');

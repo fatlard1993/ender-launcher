@@ -262,6 +262,7 @@ module.exports = {
 		'subcommand',
 		'subcommands',
 		'sudo',
+		'suggestable',
 		'superclass',
 		'symlink',
 		'symlinks',

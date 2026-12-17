@@ -12,6 +12,7 @@ import { markPassed } from '../played';
 import { AlreadyRunning, claimLaunch, raiseWindow } from '../running';
 import { relaunch, UPGRADED, upgradeBeforeLaunch } from '../selfUpdate';
 import { sayWhyItCrashed } from './crash';
+import { offerSuggesting } from './suggest';
 import { settingsFor, targetInstance } from './context';
 import { thankTheMakers, updateBeforeStart } from './mods';
 import { provisionServer, startServer } from './serve';
@@ -167,7 +168,12 @@ const startClient = async (manifest, config, settings, flags, notify) => {
 
 	const mark = before === undefined ? undefined : markPassed(before, await instances.readPlayed(manifest.name));
 
-	if (mark) await thankTheMakers(manifest, config, mark, notify);
+	if (mark) {
+		await thankTheMakers(manifest, config, mark, notify);
+		await offerSuggesting(manifest, mark, notify).catch(error =>
+			warn(`ender could not read which of ${manifest.name}'s mods to offer for suggesting: ${error.message}`),
+		);
+	}
 
 	return code;
 };

@@ -1,4 +1,5 @@
 import { API, authorized, refused, signedInAs } from './githubAccount';
+import { THANK_AT } from './played';
 
 export const INDEX_REPOSITORY = 'fatlard1993/ender-index';
 
@@ -13,6 +14,7 @@ export const INDEX_ISSUES = {
 	pack: { title: 'List a pack', labels: ['pack'], heading: 'Pack' },
 	mod: { title: 'List a mod', labels: ['mod'], heading: 'Mod' },
 	crash: { title: 'My game crashed with this mod', labels: ['crash'] },
+	suggest: { title: 'These mods go well together', labels: ['suggest'] },
 };
 
 const HOST_SITES = { gh: 'github.com', cb: 'codeberg.org', gl: 'gitlab.com' };
@@ -130,4 +132,25 @@ export const fileIndexIssue = async (kind, answer, { fetcher = fetch, configured
 	const { number, html_url: url } = await response.json();
 
 	return { number, url };
+};
+
+/**
+ * What a suggestion tells the index: the mods a player picked, each by its key alone, and the most hours of play the
+ * instance holding them had reached, as one of THANK_AT. Nothing else: no instance, no other mod, no build.
+ */
+export const suggestionAnswer = ({ mods, hours }) => ({
+	Mods: mods.map(mod => mod.key).join('\n'),
+	Hours: String(hours),
+});
+
+/** A suggestion read back from its issue's body: its mods by key, two or more, and its hours; undefined when it is not one. */
+export const suggestionOf = body => {
+	const section = heading => body?.match(new RegExp(`### ${heading}\\s*\\n([\\s\\S]*?)(?=\\n### |$)`))?.[1].trim();
+	const lines = (section('Mods') ?? '').split('\n').map(line => line.trim());
+	const mods = [...new Set(lines.filter(line => /^(github|codeberg|gitlab):[^\s]+$/.test(line)))];
+	const hours = Number(section('Hours'));
+
+	if (mods.length < 2 || mods.length !== lines.filter(Boolean).length || !THANK_AT.includes(hours)) return undefined;
+
+	return { mods, hours };
 };

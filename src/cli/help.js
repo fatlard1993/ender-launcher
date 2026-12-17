@@ -18,6 +18,7 @@ const GROUPS = [
 			'revision',
 			'history',
 			'support',
+			'suggest',
 			'share',
 			'submit',
 			'web',

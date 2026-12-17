@@ -1,5 +1,6 @@
 import * as accountCommands from '../commands/account';
 import * as crashCommands from '../commands/crash';
+import * as suggestCommands from '../commands/suggest';
 import * as desktopCommands from '../commands/desktop';
 import * as instanceCommands from '../commands/instances';
 import * as keptCommands from '../commands/kept';
@@ -263,6 +264,16 @@ export const commands = {
 		usage: 'ender support [--instance name]',
 		flags: { ...instanceFlag, json: { type: 'boolean', description: 'Print the authors and links as JSON' } },
 		run: modCommands.support,
+	},
+	suggest: {
+		summary: 'Suggest to the index that mods you play together complement each other, as your GitHub account',
+		usage: 'ender suggest [mod...] [--instance name]',
+		flags: {
+			...instanceFlag,
+			json: { type: 'boolean', description: 'Print the mods to suggest, or the issue filed, as JSON' },
+			names: { type: 'boolean', description: 'Print the mods to suggest, one key a line' },
+		},
+		run: suggestCommands.suggest,
 	},
 	crash: {
 		summary: 'Why the newest launch crashed, what changed since it last worked, and what to run',

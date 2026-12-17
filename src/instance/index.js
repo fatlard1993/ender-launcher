@@ -4,7 +4,7 @@ import { join, relative } from 'node:path';
 
 import { sayIfNewer } from '../format';
 import { readJson, writeJson } from '../json';
-import { instanceDir, lockPath, manifestPath, paths, playedPath } from '../paths';
+import { instanceDir, lockPath, manifestPath, paths, playedPath, suggestingPath } from '../paths';
 
 export const INSTANCE_NAME = /^\w[\w.-]{0,63}$/;
 
@@ -116,6 +116,11 @@ export const addPlayed = async (name, ms) => {
 
 	return { before, after };
 };
+
+/** Whether ender has asked a player to suggest an instance's mods to the index, and whether they ever did. */
+export const readSuggesting = async name => readJson(suggestingPath(name), { asked: false, suggested: false });
+
+export const writeSuggesting = async (name, state) => writeJson(suggestingPath(name), state);
 
 export const list = async () => {
 	const entries = await readdir(paths.instances).catch(() => []);
