@@ -387,7 +387,7 @@ describe('telling the index of a crash', () => {
 		});
 	});
 
-	test('sends nothing for a crash that blamed no installed mod, and reads no crash from another issue', async () => {
+	test("sends nothing for a crash that blamed no installed mod or is not a mod's own fault, and reads no crash from another issue", async () => {
 		const { shareCrash } = await import('../src/commands/crash');
 		const { crashOf } = await import('../src/indexIssues');
 		let asked = false;
@@ -401,6 +401,39 @@ describe('telling the index of a crash', () => {
 		expect(diagnosisJson({ findings: [diagnosis.findings[0]] }).shareable).toBe(false);
 		expect(diagnosisJson(diagnosis).shareable).toBe(true);
 		expect(diagnosisJson(undefined)).toEqual({ launch: null, findings: [], shareable: false });
+
+		const blaming = rule => ({
+			findings: [{ rule, said: '', fix: [], mods: [{ key: 'github:me/shiny', version: '2.0' }] }],
+		});
+
+		for (const rule of [
+			'mod-crashed',
+			'mixin',
+			'missing-code',
+			'in-the-stack',
+			'mixin-config',
+			'dangling-entrypoint',
+		]) {
+			expect([rule, diagnosisJson(blaming(rule)).shareable]).toEqual([rule, true]);
+		}
+
+		for (const rule of [
+			'wrong-loader',
+			'missing-dependency',
+			'wrong-dependency-version',
+			'forge-dependency',
+			'dependency-wrong-side',
+			'duplicate',
+			'java-too-old',
+			'incompatible',
+			'breaks',
+			'client-on-server',
+		]) {
+			expect([rule, diagnosisJson(blaming(rule)).shareable]).toEqual([rule, false]);
+			expect(await shareCrash(manifest, blaming(rule), { file })).toBeUndefined();
+		}
+
+		expect(asked).toBe(false);
 		expect(asked).toBe(false);
 		expect(crashOf('### Mod\n\ngithub:a/b\n')).toBeUndefined();
 		expect(crashOf('### Rule\n\nnot a rule!\n\n### Mods\n\ngithub:a/b 1.0\n')).toBeUndefined();

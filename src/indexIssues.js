@@ -48,6 +48,20 @@ export const issueBody = (kind, answer) =>
 				.join('\n');
 
 /**
+ * The rules ender crash matches where the fault is in the blamed mod's own code or build, not in how the instance was
+ * put together: only these are told to the index, so a missing dependency, a jar for another loader, the same mod
+ * twice or the wrong Java never counts against a mod.
+ */
+export const MOD_FAULTS = new Set([
+	'mod-crashed',
+	'mixin',
+	'missing-code',
+	'in-the-stack',
+	'mixin-config',
+	'dangling-entrypoint',
+]);
+
+/**
  * What a crash report tells the index: the rule ender crash matched, the mods it blamed that ender installed, each by
  * its key and build, and the game it ran on. Nothing else: no log, no path, no other mod. Undefined when it blamed none.
  */

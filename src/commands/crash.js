@@ -2,7 +2,7 @@ import { join } from 'node:path';
 
 import { listEntries, readEntry, zipEntries } from '../archive';
 import { diagnose } from '../crash';
-import { crashAnswer, fileIndexIssue } from '../indexIssues';
+import { MOD_FAULTS, crashAnswer, fileIndexIssue } from '../indexIssues';
 import { version } from '../../package.json';
 import * as instances from '../instance';
 import { lockChanges, readHistory, readLastGood, readLaunches } from '../instance/history';
@@ -155,9 +155,9 @@ const sayFinding = finding => {
 	for (const command of finding.fix) info(`    ${paint.cyan(command)}`);
 };
 
-/** The finding of a diagnosis worth telling the index of: the first that blamed a mod ender installed. */
+/** The finding of a diagnosis worth telling the index of: the first that is a mod's own fault and blamed one ender installed. */
 const sharedFinding = diagnosis =>
-	diagnosis?.findings.find(finding => finding.mods.some(mod => mod.key && mod.version));
+	diagnosis?.findings.find(finding => MOD_FAULTS.has(finding.rule) && finding.mods.some(mod => mod.key && mod.version));
 
 /** A diagnosis as ender crash --json prints it: with whether --share would tell the index of it. */
 export const diagnosisJson = diagnosis =>
@@ -183,7 +183,7 @@ const saySharing = async (manifest, diagnosis, file) => {
 	const shared = await shareCrash(manifest, diagnosis, { file });
 
 	if (!shared) {
-		info(paint.dim('  It blamed no mod ender installed, so there is nothing to tell the index'));
+		info(paint.dim('  It is not the fault of a mod ender installed, so there is nothing to tell the index'));
 
 		return;
 	}
@@ -237,7 +237,9 @@ export const crash = async ({ positionals, flags }, { file = fileIndexIssue } = 
 		}
 
 		if (!shared) {
-			fail(`ender blamed no mod it installed for ${manifest.name}'s crash, so there is nothing to tell the index`);
+			fail(
+				`${manifest.name}'s crash is not the fault of a mod ender installed, so there is nothing to tell the index: only crashes in a mod's own code or build are told`,
+			);
 
 			return 1;
 		}
