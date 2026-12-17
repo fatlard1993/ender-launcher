@@ -55,23 +55,34 @@ export const ico = pngs => {
 	return Buffer.concat([header, ...directory, ...sizes.map(size => pngs[size])]);
 };
 
+/**
+ * The svg set inside a canvas a tenth larger on each side. macOS draws an app icon exactly as given, and its own icons
+ * sit about a tenth inside theirs (824 of 1024 pixels), so an icon drawn to the edge looks oversized in the Dock.
+ */
+export const inset = svg =>
+	`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><svg x="10" y="10" width="80" height="80" ${svg.slice(svg.indexOf('<svg') + 4).replace(/^\s*xmlns="[^"]*"/, '')}</svg>`;
+
 const render = async (svg, size) => {
-	const drawn = Bun.spawn(['rsvg-convert', '-w', String(size), '-h', String(size), svg], { stdout: 'pipe' });
+	const drawn = Bun.spawn(['rsvg-convert', '-w', String(size), '-h', String(size), '-'], {
+		stdin: new TextEncoder().encode(svg),
+		stdout: 'pipe',
+	});
 	const png = Buffer.from(await new Response(drawn.stdout).arrayBuffer());
 
-	if ((await drawn.exited) !== 0) throw new Error(`rsvg-convert could not draw ${svg} at ${size}px`);
+	if ((await drawn.exited) !== 0) throw new Error(`rsvg-convert could not draw assets/ender.svg at ${size}px`);
 
 	return png;
 };
 
 if (import.meta.main) {
-	const svg = join(import.meta.dir, '..', 'assets', 'ender.svg');
-	const sizes = [...new Set([...Object.keys(ICNS_TYPES).map(Number), ...ICO_SIZES])];
-	const pngs = Object.fromEntries(await Promise.all(sizes.map(async size => [size, await render(svg, size)])));
+	const svg = await Bun.file(join(import.meta.dir, '..', 'assets', 'ender.svg')).text();
+	const drawAll = async (drawing, sizes) =>
+		Object.fromEntries(await Promise.all(sizes.map(async size => [size, await render(drawing, size)])));
+	const pngs = await drawAll(svg, [...new Set([512, ...ICO_SIZES])]);
 	const out = name => join(import.meta.dir, '..', 'assets', name);
 
 	await Bun.write(out('ender.png'), pngs[512]);
-	await Bun.write(out('ender.icns'), icns(pngs));
+	await Bun.write(out('ender.icns'), icns(await drawAll(inset(svg), Object.keys(ICNS_TYPES).map(Number))));
 	await Bun.write(out('ender.ico'), ico(pngs));
 	console.log('Wrote assets/ender.png, ender.icns and ender.ico');
 }

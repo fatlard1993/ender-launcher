@@ -12,6 +12,7 @@
 		"./curseforgeInstance": "./src/instance/curseforgeInstance.js",
 		"./curseforgeManifest": "./src/instance/curseforgeManifest.js",
 		"./enderPack": "./src/instance/enderPack.js",
+		"./icon.svg": "./assets/ender.svg",
 		"./indexIssues": "./src/indexIssues.js",
 		"./metadata": "./src/mods/metadata.js",
 		"./packwiz": "./src/instance/packwiz.js",
