@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
@@ -477,12 +477,12 @@ describe('crashes as each loader and the JVM write them', () => {
 		installed('modrinth:modmenu', 'modmenu', '11.0.3', 'modmenu.jar'),
 		installed('curseforge:oldmod', 'oldmod', '1.4.0', 'oldmod-1.4.0.jar'),
 	];
-	const read = async (name, extra = {}) => {
+	const read = async (name, extra = {}, lineEnd = '\n') => {
 		const kinds = { log: 'log', txt: 'crashReport' };
 		const kind = name.startsWith('hs_err') ? 'jvmCrash' : kinds[name.split('.').at(-1)];
 
 		return diagnose({
-			texts: { [kind]: await fixture(name) },
+			texts: { [kind]: (await fixture(name)).replaceAll('\n', lineEnd) },
 			lock: { mods },
 			idsByChecksum: Object.fromEntries(mods.map(mod => [mod.checksum, [mod.id]])),
 			memoryMax: 4096,
@@ -621,6 +621,19 @@ describe('crashes as each loader and the JVM write them', () => {
 				mods: ['modrinth:sodium'],
 			}),
 		]);
+	});
+
+	test('reads each the same with the CRLF line endings Java writes on Windows', async () => {
+		const names = (await readdir(join(import.meta.dir, 'fixtures', 'crashes'))).toSorted();
+
+		expect(names.length).toBeGreaterThan(10);
+
+		for (const name of names) {
+			const findings = await read(name);
+
+			expect([name, findings.length > 0]).toEqual([name, true]);
+			expect([name, await read(name, {}, '\r\n')]).toEqual([name, findings]);
+		}
 	});
 
 	test("the JVM's crash with no mod under it: Java's own code, and native code, each said as such", async () => {

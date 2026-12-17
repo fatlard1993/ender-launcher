@@ -268,7 +268,7 @@ const backOrOut = blamed =>
  * `namedOf` the installed mod behind a class, a Mixin config and a display name, as codeOwners reads them.
  */
 export const diagnose = ({
-	texts,
+	texts: written,
 	lock,
 	idsByChecksum = {},
 	changes,
@@ -278,6 +278,9 @@ export const diagnose = ({
 	configOf = () => undefined,
 	namedOf = () => undefined,
 }) => {
+	const texts = Object.fromEntries(
+		Object.entries(written).map(([kind, text]) => [kind, text?.replaceAll('\r\n', '\n')]),
+	);
 	const owners = ownersOf(lock, idsByChecksum);
 	const changed = changes?.changed ?? [];
 	const findings = [];
