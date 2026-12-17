@@ -128,6 +128,16 @@ describe('the release workflow', () => {
 		return { job: workflow.jobs.publish, names: workflow.jobs.publish.steps.map(step => step.name ?? step.uses) };
 	};
 
+	test('attests every file it publishes, by the sums it publishes, before the release exists', async () => {
+		const { job, names } = await steps();
+		const attest = job.steps.find(step => step.uses?.startsWith('actions/attest'));
+
+		expect(attest.with['subject-checksums']).toBe('dist/SHA256SUMS');
+		expect(names.indexOf(attest.name)).toBeLessThan(names.indexOf('publish'));
+		expect(names.indexOf(attest.name)).toBeGreaterThan(names.indexOf('gather'));
+		expect(job.permissions).toMatchObject({ contents: 'write', 'id-token': 'write', attestations: 'write' });
+	});
+
 	test("the installer opens ender only when someone watched it install, never in a package manager's silent run", async () => {
 		const script = await Bun.file(join(import.meta.dir, '../installer/ender.iss')).text();
 		const run = script.split('[Run]')[1].split('\n[')[0];
