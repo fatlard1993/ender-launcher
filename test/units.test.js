@@ -7,7 +7,7 @@ import { offlineUuid } from '../src/auth';
 import { parseModSpec, specFor } from '../src/commands/context';
 import { parseArgv } from '../src/cli/parse';
 import { coordinateToPath, coordinateToUrl } from '../src/meta/maven';
-import { crashReportSince } from '../src/launch';
+import { TOKEN_LEFT_OUT, crashReportSince, shownCommand } from '../src/launch';
 import { allowed, applicableArguments } from '../src/meta/rules';
 import { progress } from '../src/out';
 
@@ -212,5 +212,31 @@ describe('how the game ended', () => {
 		} finally {
 			await rm(gameDir, { recursive: true, force: true });
 		}
+	});
+});
+
+describe('the command --dry-run prints', () => {
+	const token = 'eyJhbGciOiJIUzI1NiJ9.live-minecraft-session';
+	const command = [
+		'java',
+		'-Xmx4G',
+		'net.minecraft.client.main.Main',
+		'--accessToken',
+		token,
+		'--username',
+		'Ada Lovelace',
+	];
+
+	test("leaves out a Microsoft account's token, which signs in as its player to anyone who reads it", () => {
+		const shown = shownCommand(command, { online: true, accessToken: token });
+
+		expect(shown).not.toContain(token);
+		expect(shown).toBe(
+			`java -Xmx4G net.minecraft.client.main.Main --accessToken ${TOKEN_LEFT_OUT} --username "Ada Lovelace"`,
+		);
+	});
+
+	test("keeps an offline player's token, which signs in as no one", () => {
+		expect(shownCommand(['--accessToken', '0'], { online: false, accessToken: '0' })).toBe('--accessToken 0');
 	});
 });

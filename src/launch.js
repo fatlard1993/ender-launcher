@@ -81,6 +81,16 @@ export const buildCommand = async (
 	return { command, java, profile };
 };
 
+/** The token a printed command carries in place of a Microsoft account's, which signs in as its player to anyone holding it. */
+export const TOKEN_LEFT_OUT = 'access-token-left-out';
+
+/** The java command as `--dry-run` prints it: each part quoted where it has a space, and no account's live token. */
+export const shownCommand = (command, profile) =>
+	command
+		.map(part => (profile.online && profile.accessToken ? part.replaceAll(profile.accessToken, TOKEN_LEFT_OUT) : part))
+		.map(part => (/\s/.test(part) ? JSON.stringify(part) : part))
+		.join(' ');
+
 export const launch = async (plan, instance, options) => {
 	const { command, java, profile } = await buildCommand(plan, instance, options);
 
@@ -90,7 +100,7 @@ export const launch = async (plan, instance, options) => {
 	detail('cwd', instance.gameDir);
 
 	if (options.dryRun) {
-		console.log(command.map(part => (/\s/.test(part) ? JSON.stringify(part) : part)).join(' '));
+		console.log(shownCommand(command, profile));
 
 		return 0;
 	}
