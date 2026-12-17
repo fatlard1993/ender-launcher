@@ -1,0 +1,14 @@
+#
+# A fatal error has been detected by the Java Runtime Environment:
+#
+#  SIGSEGV (0xb) at pc=0x00007f1c2d3e4f50, pid=5150, tid=5170
+#
+# JRE version: OpenJDK Runtime Environment (21.0.2+13) (build 21.0.2+13-58)
+# Java VM: OpenJDK 64-Bit Server VM (21.0.2+13-58, mixed mode, sharing, tiered, compressed oops, compressed class ptrs, g1 gc, linux-amd64)
+# Problematic frame:
+# V  [libjvm.so+0x8e4f50]  G1ParScanThreadState::trim_queue_to_threshold(unsigned int)+0x110
+#
+
+---------------  T H R E A D  ---------------
+
+Current thread (0x00007f1c180b2e10):  WorkerThread "GC Thread#3" [id=5170, stack(0x00007f1c0c2fe000,0x00007f1c0c3fe000) (1024K)]

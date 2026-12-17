@@ -1,4 +1,5 @@
 node_modules
 ender
 *.log
+!test/fixtures/**/*.log
 src/commands/site.generated.js

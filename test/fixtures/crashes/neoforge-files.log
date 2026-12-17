@@ -1,0 +1,7 @@
+[15:10:01] [main/INFO] [net.neoforged.fml.loading.moddiscovery.ModDiscoverer/SCAN]: Found mod file "shinymod-2.0.0.jar" of type MOD with provider {mods folder locator at /home/player/.local/share/ender-launcher/instances/neo/mods}
+[15:10:01] [main/ERROR] [net.neoforged.fml.loading.moddiscovery.ModDiscoverer/SCAN]: Skipping jar. File mods/iris-1.8.1-fabric.jar is a Fabric mod and cannot be loaded
+[15:10:01] [main/ERROR] [net.neoforged.fml.loading.moddiscovery.ModDiscoverer/SCAN]: Skipping jar. File mods/oldmod-1.4.0.jar is for Minecraft Forge or an older version of NeoForge, and cannot be loaded
+[15:10:01] [main/ERROR] [net.neoforged.fml.loading.moddiscovery.ModDiscoverer/SCAN]: Skipping jar. File mods/SomePlugin.jar is a Bukkit or Bukkit-implementor (Spigot, Paper, etc.) plugin and cannot be loaded
+[15:10:02] [main/ERROR] [net.neoforged.fml.loading.FMLLoader/LOADING]: A mixin config named shiny.mixins.json was declared in mods/shinymod-2.0.0.jar, but doesn't exist
+[15:10:02] [main/ERROR] [net.neoforged.fml.loading.FMLLoader/LOADING]: File mods/sodium-0.5.11.jar contains mod entrypoint class net.caffeinemc.Sodium for mod with id sodiumx, which does not exist or is not in the same file.
+Did you forget to update the mod id in the entrypoint?

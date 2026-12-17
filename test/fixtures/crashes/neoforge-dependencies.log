@@ -1,0 +1,6 @@
+[14:20:01] [main/INFO] [net.neoforged.fml.loading.moddiscovery.ModDiscoverer/SCAN]: Found mod file "shinymod-2.0.0.jar" of type MOD with provider {mods folder locator at /home/player/.local/share/ender-launcher/instances/survival/mods}
+[14:20:02] [main/ERROR] [net.neoforged.fml.loading.ModSorter/LOADING]: Missing or unsupported mandatory dependencies:
+	Mod ID: 'geckolib', Requested by: 'shinymod', Expected range: '[4.7,)', Actual version: '[MISSING]'
+	Mod ID: 'neoforge', Requested by: 'oldmod', Expected range: '[20.4,20.5)', Actual version: '21.1.77'
+[14:20:02] [main/ERROR] [net.neoforged.fml.loading.ModSorter/LOADING]: Incompatibilities between mods:
+	Mod 'shinymod' is incompatible with 'oldmod', versions: '[1.0,2.0)'; Version found: '1.4.0'

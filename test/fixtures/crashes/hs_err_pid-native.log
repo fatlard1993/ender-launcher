@@ -1,0 +1,16 @@
+#
+# A fatal error has been detected by the Java Runtime Environment:
+#
+#  SIGSEGV (0xb) at pc=0x00007f8a11c3d2a0, pid=6060, tid=6061
+#
+# Problematic frame:
+# C  [libc.so.6+0x15d2a0]
+#
+
+---------------  T H R E A D  ---------------
+
+Current thread (0x00007f8a0802a000):  JavaThread "Render thread" [_thread_in_native, id=6061]
+
+Java frames: (J=compiled Java code, j=interpreted, Vv=VM code)
+j  org.lwjgl.system.JNI.invokePPV(JJJ)V+0
+j  net.minecraft.class_1011.method_4301()V+40

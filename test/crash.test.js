@@ -449,7 +449,17 @@ describe('telling the index of a crash', () => {
 });
 
 describe('crashes as each loader and the JVM write them', () => {
-	const fixture = name => readFile(join(import.meta.dir, 'fixtures', 'crashes', name), 'utf8');
+	const fixture = async name =>
+		(await readFile(join(import.meta.dir, 'fixtures', 'crashes', name), 'utf8')).replaceAll('\r\n', '\n');
+
+	test('has every fixture in git, none of them caught by an ignore rule such as *.log', () => {
+		const ignored = Bun.spawnSync(['git', 'ls-files', '--others', '--ignored', '--exclude-standard', 'fixtures'], {
+			cwd: import.meta.dir,
+		});
+
+		expect(ignored.exitCode).toBe(0);
+		expect(ignored.stdout.toString()).toBe('');
+	});
 	const installed = (key, id, version, filename) => ({
 		key,
 		source: key.split(':')[0],

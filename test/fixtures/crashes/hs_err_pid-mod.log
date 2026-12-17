@@ -1,0 +1,18 @@
+#
+# A fatal error has been detected by the Java Runtime Environment:
+#
+#  SIGSEGV (0xb) at pc=0x00007f3a8c1d2e3f, pid=4242, tid=4243
+#
+# JRE version: OpenJDK Runtime Environment Temurin-21.0.5+11 (21.0.5+11) (build 21.0.5+11-LTS)
+# Problematic frame:
+# C  [libshinynative.so+0x2e3f]  shiny_native_render+0x1f
+#
+
+---------------  T H R E A D  ---------------
+
+Current thread (0x00007f3a8402a000):  JavaThread "Render thread" [_thread_in_native, id=4243]
+
+Java frames: (J=compiled Java code, j=interpreted, Vv=VM code)
+j  com.example.shiny.NativeBridge.render(J)V+0
+j  com.example.shiny.ShinyRenderer.draw()V+12
+j  net.minecraft.class_757.method_3192(Lnet/minecraft/class_9779;Z)V+300

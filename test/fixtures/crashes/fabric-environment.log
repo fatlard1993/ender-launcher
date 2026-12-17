@@ -1,0 +1,9 @@
+[15:05:40] [main/INFO]: Loading Minecraft 1.21.1 with Fabric Loader 0.16.9
+[15:05:40] [main/ERROR]: Incompatible mods found!
+net.fabricmc.loader.impl.FormattedException: Some of your mods are incompatible with the game or each other!
+A potential solution has been determined, this may resolve your problem:
+	 - Replace mod 'Shiny Mod' (shinymod) 2.0.0 with any version of mod 'Shiny Mod' (shinymod) that can load in the current environment (dedicated server) or update/remove the mods depending on it.
+More details:
+	 - Mod 'Shiny Addon' (shinyaddon) 1.1.0 requires any version of mod 'Shiny Mod' (shinymod), which is disabled for this environment (client/server only)!
+	 - Mod 'Iris' (iris) 1.8.1+1.21.1-fabric requires version 0.6.0 or later of mod 'Sodium' (sodium), which can't be loaded due to other constraints!
+	at net.fabricmc.loader.impl.FormattedException.ofLocalized(FormattedException.java:51)

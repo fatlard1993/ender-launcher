@@ -1,0 +1,15 @@
+[14:02:11] [main/INFO]: Loading Minecraft 1.21.1 with Fabric Loader 0.16.9
+[14:02:11] [main/ERROR]: Incompatible mods found!
+net.fabricmc.loader.impl.FormattedException: Some of your mods are incompatible with the game or each other!
+A potential solution has been determined, this may resolve your problem:
+	 - Install fabric-api, any version.
+	 - Remove mod 'Indium' (indium) 1.0.35+mc1.21 (/home/player/.local/share/ender-launcher/instances/survival/mods/indium-1.0.35.jar).
+More details:
+	 - Mod 'Mod Menu' (modmenu) 11.0.3 requires any version of fabric-api, which is missing!
+	 - Mod 'Iris' (iris) 1.8.1+1.21.1-fabric requires version 0.6.0 or later of mod 'Sodium' (sodium), but only the wrong version is present: 0.5.11+mc1.21!
+	 - Mod 'Indium' (indium) 1.0.35+mc1.21 is incompatible with any version of mod 'Sodium' (sodium), yet a conflicting version is present: 0.5.11+mc1.21!
+	at net.fabricmc.loader.impl.FormattedException.ofLocalized(FormattedException.java:51)
+	at net.fabricmc.loader.impl.discovery.ModResolver.resolve(ModResolver.java:84)
+	at net.fabricmc.loader.impl.FabricLoaderImpl.load(FabricLoaderImpl.java:198)
+	at net.fabricmc.loader.impl.launch.knot.Knot.init(Knot.java:146)
+	at net.fabricmc.loader.impl.launch.knot.KnotClient.main(KnotClient.java:23)

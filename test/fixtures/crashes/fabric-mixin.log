@@ -1,0 +1,13 @@
+[14:10:02] [Render thread/INFO]: Setting user: Player
+[14:10:03] [Render thread/ERROR]: Mixin apply for mod shinymod failed shiny.mixins.json:client.GameRendererMixin from mod shinymod -> net.minecraft.class_757: org.spongepowered.asm.mixin.injection.throwables.InvalidInjectionException Critical injection failure: @Inject annotation on renderWorld could not find any targets matching 'Lnet/minecraft/class_757;method_3188(Lnet/minecraft/class_9779;)V' in net.minecraft.class_757. Using refmap shiny-refmap.json [PREINJECT Applicator Phase -> shiny.mixins.json:client.GameRendererMixin from mod shinymod -> Prepare Injections ->  -> handler$zza000$shinymod$renderWorld(Lnet/minecraft/class_9779;Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V -> Parse]
+org.spongepowered.asm.mixin.injection.throwables.InvalidInjectionException: Critical injection failure: @Inject annotation on renderWorld could not find any targets matching 'Lnet/minecraft/class_757;method_3188(Lnet/minecraft/class_9779;)V' in net.minecraft.class_757.
+	at org.spongepowered.asm.mixin.injection.struct.InjectionInfo.validateTargets(InjectionInfo.java:656)
+	at org.spongepowered.asm.mixin.injection.struct.InjectionInfo.findTargets(InjectionInfo.java:587)
+	at org.spongepowered.asm.mixin.transformer.MixinApplicatorStandard.applyMixin(MixinApplicatorStandard.java:400)
+[14:10:03] [Render thread/ERROR]: Unable to launch
+java.lang.RuntimeException: Mixin transformation of net.minecraft.class_757 failed
+	at net.fabricmc.loader.impl.launch.knot.KnotClassDelegate.getPostMixinClassByteArray(KnotClassDelegate.java:427)
+Caused by: org.spongepowered.asm.mixin.transformer.throwables.MixinTransformerError: An unexpected critical error was encountered
+	at org.spongepowered.asm.mixin.transformer.MixinProcessor.applyMixins(MixinProcessor.java:392)
+Caused by: org.spongepowered.asm.mixin.throwables.MixinApplyError: Mixin [shiny.mixins.json:client.GameRendererMixin from mod shinymod] from phase [DEFAULT] in config [shiny.mixins.json] FAILED during APPLY
+	at org.spongepowered.asm.mixin.transformer.MixinProcessor.handleMixinError(MixinProcessor.java:638)
