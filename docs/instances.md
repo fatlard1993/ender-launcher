@@ -66,7 +66,7 @@ It knows the messages Fabric, Forge, NeoForge, Mixin and Java print for a missin
 
 `ender crash --share` tells the index which mod crashed, so its page can warn other players once enough of them have seen the same. It files a public issue on the index as the GitHub account ender signs in with, as `ender submit` does, and says only the rule that matched, the blamed mods ender installed with their builds, and the Minecraft, loader and ender versions: no log, no path, no other mod. A crash that blamed no installed mod, such as a graphics driver crash, sends nothing. `ender config shareCrashes true` shares each crash as it happens; it is off unless you turn it on.
 
-`ender history` lists each sync that changed the mods, with the command that made it and the pack version it took. Both take `--json`, and ender web serves them at `/api/instances/<name>/crash` and `/history`.
+`ender history` lists each sync that changed the mods, with the command that made it and the pack version it took. Both take `--json`, where `ender crash`'s `shareable` says whether `--share` would tell the index anything, and ender web serves them at `/api/instances/<name>/crash` and `/history`.
 
 ## Accounts
 

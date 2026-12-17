@@ -357,7 +357,12 @@ describe('telling the index of a crash', () => {
 			asked = true;
 		};
 
+		const { diagnosisJson } = await import('../src/commands/crash');
+
 		expect(await shareCrash(manifest, { findings: [diagnosis.findings[0]] }, { file })).toBeUndefined();
+		expect(diagnosisJson({ findings: [diagnosis.findings[0]] }).shareable).toBe(false);
+		expect(diagnosisJson(diagnosis).shareable).toBe(true);
+		expect(diagnosisJson(undefined)).toEqual({ launch: null, findings: [], shareable: false });
 		expect(asked).toBe(false);
 		expect(crashOf('### Mod\n\ngithub:a/b\n')).toBeUndefined();
 		expect(crashOf('### Rule\n\nnot a rule!\n\n### Mods\n\ngithub:a/b 1.0\n')).toBeUndefined();

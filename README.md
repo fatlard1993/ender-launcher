@@ -38,7 +38,7 @@ Modrinth and CurseForge mods install too, as `mr:` and `cf:`. Many popular mods 
 - **Modpacks** in any common shape: `.mrpack`, CurseForge, packwiz, a Prism instance, or an ender pack.
 - **One pack for a household, with no accounts.** Publish an instance as a gist, and every client and the server that follow it take its changes at launch. The pack is a small file you own, which anyone can read and fork, and no service stands between you and your friends.
 - **A scan of every jar.** ender shows what a mod's code can reach: the network, other programs, native code. A jar that looks for other programs' logins is not installed unless you allow it.
-- **A crash ends with what to run.** ender reads what the game left behind, names the mod at fault by where it came from, and says what changed since the game last worked: `ender add mr:sodium@0.6.0` takes a mod back to the build that did.
+- **A crash ends with what to run.** ender reads what the game left behind, names the mod at fault by where it came from, and says what changed since the game last worked: `ender add mr:sodium@0.6.0` takes a mod back to the build that did. `ender crash --share` tells the index which mod it was, so that mod's page can warn the next player.
 - **Servers**, made and filled the same way as clients.
 - **Accounts:** Microsoft sign-in, or offline names.
 - **New versions the day they ship.** ender reads Mojang's and the loaders' own metadata, with no mirror to wait for.

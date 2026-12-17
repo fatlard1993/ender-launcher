@@ -131,6 +131,12 @@ const sayFinding = finding => {
 const sharedFinding = diagnosis =>
 	diagnosis?.findings.find(finding => finding.mods.some(mod => mod.key && mod.version));
 
+/** A diagnosis as ender crash --json prints it: with whether --share would tell the index of it. */
+export const diagnosisJson = diagnosis =>
+	diagnosis
+		? { ...diagnosis, shareable: sharedFinding(diagnosis) !== undefined }
+		: { launch: null, findings: [], shareable: false };
+
 /**
  * Tells the index of a crash, as the GitHub account ender signs in with, in a public issue: the rule, the mods blamed
  * and the game, which crashAnswer limits it to. Answers the issue filed, or undefined when no mod was blamed.
@@ -218,7 +224,7 @@ export const crash = async ({ positionals, flags }, { file = fileIndexIssue } = 
 	}
 
 	if (flags.json) {
-		console.log(JSON.stringify(diagnosis ?? { launch: null, findings: [] }, undefined, '\t'));
+		console.log(JSON.stringify(diagnosisJson(diagnosis), undefined, '\t'));
 
 		return 0;
 	}
