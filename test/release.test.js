@@ -120,3 +120,19 @@ describe("the AUR's ender-bin", () => {
 		);
 	});
 });
+
+describe('the release workflow', () => {
+	const steps = async () => {
+		const workflow = Bun.YAML.parse(await Bun.file(join(import.meta.dir, '../.github/workflows/release.yml')).text());
+
+		return { job: workflow.jobs.publish, names: workflow.jobs.publish.steps.map(step => step.name ?? step.uses) };
+	};
+
+	test("the installer opens ender only when someone watched it install, never in a package manager's silent run", async () => {
+		const script = await Bun.file(join(import.meta.dir, '../installer/ender.iss')).text();
+		const run = script.split('[Run]')[1].split('\n[')[0];
+
+		for (const line of run.split('\n').filter(line => line.includes('Filename:')))
+			expect(line).toContain('skipifsilent');
+	});
+});

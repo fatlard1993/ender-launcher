@@ -43,7 +43,7 @@ Name: "desktopicon"; Description: "Put an Ender icon on the desktop"
 Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}"; Check: NotOnPath(ExpandConstant('{app}'))
 
 [Run]
-Filename: "{app}\ender.exe"; Parameters: "web --until-idle"; Description: "Open Ender"; Flags: nowait postinstall runminimized
+Filename: "{app}\ender.exe"; Parameters: "web --until-idle"; Description: "Open Ender"; Flags: nowait postinstall runminimized skipifsilent
 
 [Code]
 function NotOnPath(Dir: string): Boolean;
