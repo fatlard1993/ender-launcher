@@ -11,6 +11,17 @@ const javaOf = classVersion => Number(classVersion) - 44;
 
 const idsIn = text => [...text.matchAll(/\(([a-z][\w.-]*)\)/g)].map(([, id]) => id);
 
+/** Fabric names a dependency it found as 'Name' (id), and one it did not find by its bare id. */
+const neededIn = line =>
+	/of (?:mod )?'[^']*' \(([\w.-]+)\)|of ([\w.-]+), which is missing/.exec(line)?.slice(1).find(Boolean);
+
+/** The two mods of an incompatibility, the one that declared it first: Fabric's 'Name' (id), NeoForge's 'id'. */
+const clashIn = line => {
+	const neo = /Mod '([\w.-]+)' is incompatible with '([\w.-]+)'/.exec(line);
+
+	return neo ? neo.slice(1) : idsIn(line);
+};
+
 /**
  * Each rule: `id`, the `pattern` it reads (global, so every match counts), the `mods` a match names by mod id, and
  * what to `say`. `fix` names the command, given what the diagnosis knows; a rule without mods blames none.
@@ -20,8 +31,8 @@ export const RULES = [
 		id: 'missing-dependency',
 		pattern: /^.*requires .* which is missing!?$/gm,
 		mods: ([line]) => idsIn(line).slice(0, 1),
-		say: ([line]) => `A mod needs ${idsIn(line).at(-1)}, which is not installed`,
-		fix: ({ match }) => [`ender add ${idsIn(match[0]).at(-1)}`],
+		say: ([line]) => `A mod needs ${neededIn(line)}, which is not installed`,
+		fix: ({ match }) => [`ender add ${neededIn(match[0])}`],
 	},
 	{
 		id: 'wrong-dependency-version',
@@ -43,9 +54,19 @@ export const RULES = [
 	{
 		id: 'incompatible',
 		pattern: /^.* is incompatible with .*$/gm,
-		mods: ([line]) => idsIn(line),
-		say: () => 'Two mods declare that they cannot run together',
-		fix: ({ blamed }) => blamed.slice(-1).map(mod => `ender drop ${mod.spec}`),
+		mods: ([line]) => clashIn(line),
+		say: ([line]) => {
+			const [declared, other] = clashIn(line);
+
+			return declared && other
+				? `${declared} declares that it cannot run with ${other}`
+				: 'Two mods declare that they cannot run together';
+		},
+		fix: ({ blamed }) =>
+			blamed
+				.slice(0, 1)
+				.filter(mod => mod.spec)
+				.map(mod => `ender drop ${mod.spec}`),
 	},
 	{
 		id: 'duplicate',
@@ -58,8 +79,8 @@ export const RULES = [
 	{
 		id: 'mod-crashed',
 		pattern:
-			/Could not execute entrypoint stage '.*?' due to errors, provided by '([^']+)'|Caught exception from .*? \(([\w.-]+)\)/g,
-		mods: ([, fabric, forge]) => [fabric ?? forge],
+			/Could not execute entrypoint stage '.*?' due to errors, provided by '([^']+)'|Caught exception from .*? \(([\w.-]+)\)|\(([\w.-]+)\) (?:has failed to load correctly|has class loading errors|encountered an error (?:during|while dispatching) the)/g,
+		mods: ([, fabric, forge, failed]) => [fabric ?? forge ?? failed],
 		say: () => 'A mod crashed as the game loaded it',
 	},
 	{

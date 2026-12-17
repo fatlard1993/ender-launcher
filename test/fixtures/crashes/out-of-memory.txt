@@ -1,0 +1,9 @@
+---- Minecraft Crash Report ----
+// Surprise! Haha. Well, this is awkward.
+
+Time: 2026-12-17 14:40:00
+Description: Unexpected error
+
+java.lang.OutOfMemoryError: Java heap space
+	at knot//net.minecraft.class_2839.<init>(class_2839.java:61)
+	at knot//net.minecraft.class_3898.method_17979(class_3898.java:742)

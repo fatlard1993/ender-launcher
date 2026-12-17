@@ -1,0 +1,32 @@
+---- Minecraft Crash Report ----
+// Ooh. Shiny.
+
+Time: 2026-12-17 14:05:22
+Description: Initializing game
+
+java.lang.RuntimeException: Could not execute entrypoint stage 'client' due to errors, provided by 'shinymod' at 'com.example.shiny.ShinyClient'!
+	at net.fabricmc.loader.impl.FabricLoaderImpl.lambda$invokeEntrypoints$2(FabricLoaderImpl.java:403)
+	at net.fabricmc.loader.impl.util.ExceptionUtil.gatherExceptions(ExceptionUtil.java:33)
+	at net.fabricmc.loader.impl.FabricLoaderImpl.invokeEntrypoints(FabricLoaderImpl.java:401)
+	at net.fabricmc.loader.impl.game.minecraft.Hooks.startClient(Hooks.java:53)
+	at knot//net.minecraft.class_310.<init>(class_310.java:477)
+	at knot//net.minecraft.client.main.Main.main(Main.java:239)
+Caused by: java.lang.NullPointerException: Cannot invoke "java.util.Map.get(Object)" because "this.colors" is null
+	at knot//com.example.shiny.ShinyClient.onInitializeClient(ShinyClient.java:22)
+	at net.fabricmc.loader.impl.FabricLoaderImpl.invokeEntrypoints(FabricLoaderImpl.java:399)
+	... 4 more
+
+
+A detailed walkthrough of the error, its code path and all known details is as follows:
+---------------------------------------------------------------------------------------
+
+-- Head --
+Thread: Render thread
+
+-- System Details --
+Details:
+	Minecraft Version: 1.21.1
+	Java Version: 21.0.5, Eclipse Adoptium
+	Fabric Mods: 
+		fabricloader: Fabric Loader 0.16.9
+		shinymod: Shiny Mod 2.0.0

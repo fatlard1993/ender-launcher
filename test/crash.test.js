@@ -175,9 +175,7 @@ describe('reading why it crashed', () => {
 
 	test("Fabric's missing dependency is installed, and Forge's says who asked for what", () => {
 		expect(
-			one(
-				"Mod 'Sodium Extra' (sodium-extra) 0.6.0 requires version 0.6.0 or later of mod 'Sodium' (sodium), which is missing!",
-			)[0],
+			one("Mod 'Sodium Extra' (sodium-extra) 0.6.0 requires version 0.6.0 or later of sodium, which is missing!")[0],
 		).toMatchObject({ rule: 'missing-dependency', mods: [{ modId: 'sodium-extra' }], fix: ['ender add sodium'] });
 
 		const [forge] = one(
@@ -366,5 +364,124 @@ describe('telling the index of a crash', () => {
 		expect(asked).toBe(false);
 		expect(crashOf('### Mod\n\ngithub:a/b\n')).toBeUndefined();
 		expect(crashOf('### Rule\n\nnot a rule!\n\n### Mods\n\ngithub:a/b 1.0\n')).toBeUndefined();
+	});
+});
+
+describe('crashes as each loader and the JVM write them', () => {
+	const fixture = name => readFile(join(import.meta.dir, 'fixtures', 'crashes', name), 'utf8');
+	const installed = (key, id, version, filename) => ({
+		key,
+		source: key.split(':')[0],
+		id,
+		version,
+		checksum: `sha1:${id}`,
+		filename,
+	});
+	const shiny = installed('github:example/shiny', 'shinymod', '2.0.0', 'shinymod-2.0.0.jar');
+	const mods = [
+		shiny,
+		installed('modrinth:sodium', 'sodium', '0.5.11+mc1.21', 'sodium.jar'),
+		installed('modrinth:iris', 'iris', '1.8.1', 'iris.jar'),
+		installed('modrinth:indium', 'indium', '1.0.35', 'indium.jar'),
+		installed('modrinth:modmenu', 'modmenu', '11.0.3', 'modmenu.jar'),
+		installed('curseforge:oldmod', 'oldmod', '1.4.0', 'oldmod.jar'),
+	];
+	const read = async (name, extra = {}) => {
+		const kinds = { log: 'log', txt: 'crashReport' };
+		const kind = name.startsWith('hs_err') ? 'jvmCrash' : kinds[name.split('.').at(-1)];
+
+		return diagnose({
+			texts: { [kind]: await fixture(name) },
+			lock: { mods },
+			idsByChecksum: Object.fromEntries(mods.map(mod => [mod.checksum, [mod.id]])),
+			memoryMax: 4096,
+			...extra,
+		}).findings.map(({ rule, said, mods: blamed, fix }) => ({
+			rule,
+			said,
+			mods: blamed.map(mod => mod.key ?? mod.modId),
+			fix,
+		}));
+	};
+
+	test("Fabric's resolution: the missing mod by its bare id, not the mod that asked, and the mod that declared a clash dropped", async () => {
+		expect(await read('fabric-dependencies.log')).toEqual([
+			{
+				rule: 'missing-dependency',
+				said: 'A mod needs fabric-api, which is not installed',
+				mods: ['modrinth:modmenu'],
+				fix: ['ender add fabric-api'],
+			},
+			expect.objectContaining({
+				rule: 'wrong-dependency-version',
+				mods: ['modrinth:iris', 'modrinth:sodium'],
+				fix: ['ender update'],
+			}),
+			{
+				rule: 'incompatible',
+				said: 'indium declares that it cannot run with sodium',
+				mods: ['modrinth:indium', 'modrinth:sodium'],
+				fix: ['ender drop mr:indium'],
+			},
+		]);
+	});
+
+	test("NeoForge's dependencies and incompatibilities, by the ids it quotes", async () => {
+		expect(await read('neoforge-dependencies.log')).toEqual([
+			expect.objectContaining({
+				said: 'shinymod needs geckolib [4.7,), which is not installed',
+				fix: ['ender add geckolib'],
+			}),
+			expect.objectContaining({
+				said: 'oldmod needs neoforge [20.4,20.5), and 21.1.77 is installed',
+				fix: ['ender update'],
+			}),
+			expect.objectContaining({
+				rule: 'incompatible',
+				said: 'shinymod declares that it cannot run with oldmod',
+				mods: ['github:example/shiny', 'curseforge:oldmod'],
+			}),
+		]);
+	});
+
+	test.each(['fabric-entrypoint.txt', 'neoforge-mod-failed.txt', 'forge-event-phase.txt'])(
+		'%s names the mod that failed by its id, with no help from the stack',
+		async name => {
+			expect(await read(name)).toEqual([
+				expect.objectContaining({ rule: 'mod-crashed', mods: ['github:example/shiny'] }),
+			]);
+		},
+	);
+
+	test('a Mixin that failed, logged twice over, is one finding for its mod', async () => {
+		expect(await read('fabric-mixin.log')).toEqual([
+			expect.objectContaining({ rule: 'mixin', mods: ['github:example/shiny'] }),
+		]);
+	});
+
+	test("the JVM's own crash: a graphics driver by its library, and a mod's native code by the Java frames under it", async () => {
+		expect(await read('hs_err_pid-driver.log')).toEqual([
+			expect.objectContaining({
+				rule: 'graphics-driver',
+				said: expect.stringContaining('atio6axx'),
+				mods: [],
+				fix: [],
+			}),
+		]);
+		expect(
+			await read('hs_err_pid-mod.log', {
+				jarOf: owner => (owner.startsWith('com.example.shiny.') ? shiny : undefined),
+			}),
+		).toEqual([expect.objectContaining({ rule: 'in-the-stack', mods: ['github:example/shiny'] })]);
+	});
+
+	test('memory: the heap the game ran out of, and the system killing it from outside', async () => {
+		expect(await read('out-of-memory.txt')).toEqual([
+			expect.objectContaining({ rule: 'out-of-memory', fix: ['ender set memory.max 6144'] }),
+		]);
+		expect(
+			diagnose({ texts: { log: '[Server thread/INFO]: Preparing spawn area: 84%' }, ending: { signal: 'SIGKILL' } })
+				.findings,
+		).toEqual([expect.objectContaining({ rule: 'killed', fix: ['ender set memory.max 3072'] })]);
 	});
 });

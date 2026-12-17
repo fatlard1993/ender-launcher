@@ -1,0 +1,30 @@
+---- Minecraft Crash Report ----
+// Don't do that.
+
+Time: 2026-12-17 14:25:40
+Description: Mod loading failures have occurred; consult the issue messages for more details
+
+net.neoforged.neoforge.logging.CrashReportExtender$ModLoadingCrashException: Mod loading has failed
+
+
+A detailed walkthrough of the error, its code path and all known details is as follows:
+---------------------------------------------------------------------------------------
+
+-- Head --
+Thread: main
+Stacktrace:
+	at TRANSFORMER/net.neoforged.neoforge@21.1.77/net.neoforged.neoforge.logging.CrashReportExtender.dumpModLoadingCrashReport(CrashReportExtender.java:58) ~[neoforge-21.1.77-universal.jar%23189!/:?] {re:classloading}
+
+-- Mod loading issue for: shinymod --
+Details:
+	Caused by 0: java.lang.reflect.InvocationTargetException
+		at java.base/jdk.internal.reflect.DirectConstructorHandleAccessor.newInstance(DirectConstructorHandleAccessor.java:74) ~[?:?] {}
+	Caused by 1: java.lang.NullPointerException: Cannot invoke "net.minecraft.world.item.Item.getDefaultInstance()" because "item" is null
+		at TRANSFORMER/shinymod@2.0.0/com.example.shiny.ShinyItems.register(ShinyItems.java:41) ~[shinymod-2.0.0.jar%23201!/:?] {re:classloading}
+		at TRANSFORMER/shinymod@2.0.0/com.example.shiny.ShinyMod.<init>(ShinyMod.java:18) ~[shinymod-2.0.0.jar%23201!/:?] {re:classloading}
+	Mod file: /home/player/.local/share/ender-launcher/instances/survival/mods/shinymod-2.0.0.jar
+	Failure message: Shiny Mod (shinymod) has failed to load correctly
+		java.lang.reflect.InvocationTargetException: null
+	Mod version: 2.0.0
+	Mod issues URL: https://github.com/example/shiny/issues
+	Exception message: java.lang.NullPointerException: Cannot invoke "net.minecraft.world.item.Item.getDefaultInstance()" because "item" is null

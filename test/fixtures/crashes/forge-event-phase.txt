@@ -1,0 +1,23 @@
+---- Minecraft Crash Report ----
+// Why did you do that?
+
+Time: 2026-12-17 14:30:12
+Description: Mod loading error has occurred
+
+java.lang.Exception: Mod Loading has failed
+	at net.minecraftforge.logging.CrashReportExtender.dumpModLoadingCrashReport(CrashReportExtender.java:60) ~[forge-1.20.1-47.3.0-universal.jar%23192!/:?] {re:classloading}
+
+A detailed walkthrough of the error, its code path and all known details is as follows:
+---------------------------------------------------------------------------------------
+
+-- MOD shinymod --
+Details:
+	Caused by 0: java.lang.NullPointerException: Registry Object not present: shinymod:shiny_block
+		at java.util.Objects.requireNonNull(Objects.java:336) ~[?:?] {re:mixin}
+		at TRANSFORMER/shinymod@2.0.0/com.example.shiny.ShinySetup.common(ShinySetup.java:27) ~[shinymod-2.0.0.jar%23201!/:?] {re:classloading}
+	Mod File: /home/player/.local/share/ender-launcher/instances/forge/mods/shinymod-2.0.0.jar
+	Failure message: Shiny Mod (shinymod) encountered an error during the common_setup event phase
+		java.lang.NullPointerException: Registry Object not present: shinymod:shiny_block
+	Mod Version: 2.0.0
+	Mod Issue URL: https://github.com/example/shiny/issues
+	Exception message: java.lang.NullPointerException: Registry Object not present: shinymod:shiny_block
