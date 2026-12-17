@@ -148,6 +148,9 @@ const importable = source =>
 	(gistOf(source) !== undefined || REPOSITORY.test(source) || /^https:\/\/\S+$/.test(source));
 
 /** An entry's key as ender optional lists it: a host and an id with no empty or dot part, or an https link. */
+/** What a command said, as the page shows it: without the marks out.js puts before a line for a terminal. */
+export const saidByCommand = output => output.replaceAll(/^(xx|!!|ok) /gm, '').trim();
+
 export const optionalKey = key => {
 	if (typeof key !== 'string') return false;
 	if (/^url:https:\/\/[^\s"]+$/.test(key)) return true;
@@ -230,7 +233,7 @@ export const webApi = ({
 	const answerJson = async args => {
 		const { code, stdout, stderr } = await run(args);
 
-		if (code !== 0) return json({ error: stderr || stdout || `ender ${args[0]} failed` }, 502);
+		if (code !== 0) return json({ error: saidByCommand(stderr || stdout) || `ender ${args[0]} failed` }, 502);
 
 		try {
 			return json(JSON.parse(stdout));
@@ -242,7 +245,7 @@ export const webApi = ({
 	const changeThen = async (args, then) => {
 		const { code, stdout, stderr } = await run(args);
 
-		if (code !== 0) return json({ error: stderr || stdout || `ender ${args.join(' ')} failed` }, 502);
+		if (code !== 0) return json({ error: saidByCommand(stderr || stdout) || `ender ${args.join(' ')} failed` }, 502);
 
 		return answerJson(then);
 	};

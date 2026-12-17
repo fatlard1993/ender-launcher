@@ -114,7 +114,7 @@ describe('ender web', () => {
 		const missing = await api(request('/api/instances/gone'));
 
 		expect(missing.status).toBe(502);
-		expect(await missing.json()).toEqual({ error: 'xx No instance named gone' });
+		expect(await missing.json()).toEqual({ error: 'No instance named gone' });
 		expect((await api(request('/api/instances/..%2Fetc'))).status).toBe(400);
 		expect((await api(request('/api/instances/%E0%A4%A'))).status).toBe(400);
 		expect((await api(request('/api/other'))).status).toBe(404);
@@ -420,6 +420,28 @@ describe('ender web', () => {
 			['optional', 'on', 'modrinth:zoom', '--instance', 'family'],
 			['optional', 'off', 'github:a/b', '--instance', 'family'],
 		]);
+	});
+
+	test("passes a failed command's words to the page without the marks it prints for a terminal", async () => {
+		const api = webApi({
+			run: async () => ({
+				code: 1,
+				stdout: '',
+				stderr: 'xx GitHub would not say who is signed in (401: Bad credentials)\n!! and a warning\n',
+			}),
+		});
+		const answer = await api(
+			request('/api/instances/family/suggest', {
+				method: 'POST',
+				origin: ORIGIN,
+				body: JSON.stringify({ mods: ['github:a/b', 'github:c/d'] }),
+			}),
+		);
+
+		expect(answer.status).toBe(502);
+		expect((await answer.json()).error).toBe(
+			'GitHub would not say who is signed in (401: Bad credentials)\nand a warning',
+		);
 	});
 
 	test("suggests only two or more mods the index lists, each by its key, as the player's own ender suggest", async () => {
