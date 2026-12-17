@@ -10,6 +10,9 @@ import { aurPackage } from '../scripts/pkgbuild';
 import { scoopManifest } from '../scripts/scoop';
 import { IDENTITY, wingetManifests } from '../scripts/winget';
 
+/** A file of this repository as written, whatever line endings git checked it out with: CRLF on Windows. */
+const textOf = async path => (await Bun.file(path).text()).replaceAll('\r\n', '\n');
+
 const sums = sumsOf(
 	['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'windows-x64.exe']
 		.map((target, at) => `${String(at).repeat(64)}  ender-${target}`)
@@ -77,7 +80,7 @@ describe('the Chocolatey package', () => {
 	});
 
 	test('is the one the release pushes, once the release it installs from is published, and not without its key', async () => {
-		const release = await Bun.file('.github/workflows/release.yml').text();
+		const release = await textOf('.github/workflows/release.yml');
 		const job = release.slice(release.indexOf('  chocolatey:'), release.indexOf('  publish:'));
 
 		expect(job).toContain('needs: publish');
@@ -117,7 +120,7 @@ describe('the winget manifests', () => {
 	});
 
 	test('match what installer/ender.iss installs, so winget knows the program it installed', async () => {
-		const iss = await Bun.file('installer/ender.iss').text();
+		const iss = await textOf('installer/ender.iss');
 		const installer = read(wingetManifests('0.2.0', withSetup))['fatlard1993.Ender.installer.yaml'];
 
 		expect(iss).toContain(`AppId={${IDENTITY.productCode.replace('_is1', '')}`);
@@ -128,7 +131,7 @@ describe('the winget manifests', () => {
 	});
 
 	test('are the ones the release keeps up to date, under the same identifier', async () => {
-		const release = await Bun.file('.github/workflows/release.yml').text();
+		const release = await textOf('.github/workflows/release.yml');
 
 		expect(release).toContain(`identifier: ${IDENTITY.id}\n`);
 		expect(release).toContain("installers-regex: 'Ender-Setup\\.exe$'");
@@ -250,7 +253,7 @@ describe("the AUR's ender-bin", () => {
 
 describe('the release workflow', () => {
 	const steps = async () => {
-		const workflow = Bun.YAML.parse(await Bun.file(join(import.meta.dir, '../.github/workflows/release.yml')).text());
+		const workflow = Bun.YAML.parse(await textOf(join(import.meta.dir, '../.github/workflows/release.yml')));
 
 		return { job: workflow.jobs.publish, names: workflow.jobs.publish.steps.map(step => step.name ?? step.uses) };
 	};
@@ -266,7 +269,7 @@ describe('the release workflow', () => {
 	});
 
 	test("the installer opens ender only when someone watched it install, never in a package manager's silent run", async () => {
-		const script = await Bun.file(join(import.meta.dir, '../installer/ender.iss')).text();
+		const script = await textOf(join(import.meta.dir, '../installer/ender.iss'));
 		const run = script.split('[Run]')[1].split('\n[')[0];
 
 		for (const line of run.split('\n').filter(line => line.includes('Filename:')))

@@ -29,10 +29,10 @@ export const wingetManifests = (version, sums) => {
 	if (!sha) throw new Error('No sha256 for Ender-Setup.exe');
 
 	const head = { PackageIdentifier: IDENTITY.id, PackageVersion: version };
-	const folder = join('manifests', 'f', 'fatlard1993', 'Ender', version);
+	const folder = `manifests/f/fatlard1993/Ender/${version}`;
 
 	return {
-		[join(folder, `${IDENTITY.id}.installer.yaml`)]: yaml({
+		[`${folder}/${IDENTITY.id}.installer.yaml`]: yaml({
 			...head,
 			InstallerType: 'inno',
 			Scope: 'user',
@@ -51,7 +51,7 @@ export const wingetManifests = (version, sums) => {
 			ManifestType: 'installer',
 			ManifestVersion: MANIFEST_VERSION,
 		}),
-		[join(folder, `${IDENTITY.id}.locale.en-US.yaml`)]: yaml({
+		[`${folder}/${IDENTITY.id}.locale.en-US.yaml`]: yaml({
 			...head,
 			PackageLocale: 'en-US',
 			Publisher: IDENTITY.publisher,
@@ -69,7 +69,7 @@ export const wingetManifests = (version, sums) => {
 			ManifestType: 'defaultLocale',
 			ManifestVersion: MANIFEST_VERSION,
 		}),
-		[join(folder, `${IDENTITY.id}.yaml`)]: yaml({
+		[`${folder}/${IDENTITY.id}.yaml`]: yaml({
 			...head,
 			DefaultLocale: 'en-US',
 			ManifestType: 'version',

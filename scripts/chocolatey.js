@@ -61,7 +61,7 @@ export const chocolateyPackage = (version, sums) => {
 		'',
 	].join('\r\n');
 
-	return { 'ender.nuspec': nuspec, [join('tools', 'chocolateyinstall.ps1')]: install };
+	return { 'ender.nuspec': nuspec, 'tools/chocolateyinstall.ps1': install };
 };
 
 if (import.meta.main) {
