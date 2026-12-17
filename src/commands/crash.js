@@ -2,11 +2,13 @@ import { join } from 'node:path';
 
 import { listEntries, readEntry, zipEntries } from '../archive';
 import { diagnose } from '../crash';
+import { crashAnswer, fileIndexIssue } from '../indexIssues';
+import { version } from '../../package.json';
 import * as instances from '../instance';
 import { lockChanges, readHistory, readLastGood, readLaunches } from '../instance/history';
 import { readJson } from '../json';
 import { specFor } from '../mods/spec';
-import { done, info, paint, step } from '../out';
+import { done, fail, info, paint, step, warn } from '../out';
 import { paths } from '../paths';
 import { settingsFor, targetInstance } from './context';
 
@@ -125,20 +127,95 @@ const sayFinding = finding => {
 	for (const command of finding.fix) info(`    ${paint.cyan(command)}`);
 };
 
+/** The finding of a diagnosis worth telling the index of: the first that blamed a mod ender installed. */
+const sharedFinding = diagnosis =>
+	diagnosis?.findings.find(finding => finding.mods.some(mod => mod.key && mod.version));
+
+/**
+ * Tells the index of a crash, as the GitHub account ender signs in with, in a public issue: the rule, the mods blamed
+ * and the game, which crashAnswer limits it to. Answers the issue filed, or undefined when no mod was blamed.
+ */
+export const shareCrash = async (manifest, diagnosis, { file = fileIndexIssue } = {}) => {
+	const finding = sharedFinding(diagnosis);
+	const answer =
+		finding && crashAnswer({ finding, minecraft: manifest.minecraft, loader: manifest.loader, ender: version });
+
+	if (!answer) return undefined;
+
+	return { answer, filed: await file('crash', answer) };
+};
+
+const saySharing = async (manifest, diagnosis, file) => {
+	const shared = await shareCrash(manifest, diagnosis, { file });
+
+	if (!shared) {
+		info(paint.dim('  It blamed no mod ender installed, so there is nothing to tell the index'));
+
+		return;
+	}
+
+	done(
+		shared.filed.before
+			? `Told the index of this crash before: ${shared.filed.url}`
+			: `Told the index, as your GitHub account, in a public issue: ${shared.filed.url}`,
+	);
+
+	for (const line of shared.answer.Mods.split('\n')) info(paint.dim(`  ${line}`));
+};
+
 /** The top finding of the newest crash, said after the crash line itself, so a crash ends with what to do. */
-export const sayWhyItCrashed = async (manifest, config) => {
+export const sayWhyItCrashed = async (manifest, config, { file = fileIndexIssue } = {}) => {
 	const diagnosis = await diagnoseNewest(manifest, config);
 	const [top] = diagnosis?.findings ?? [];
 
 	if (top) sayFinding(top);
 
 	info(paint.dim(`  "ender crash ${manifest.name}" reads all it left behind, and what changed since it last worked`));
+
+	if (config.shareCrashes) {
+		await saySharing(manifest, diagnosis, file).catch(error =>
+			warn(`The index was not told of this crash: ${error.message}`),
+		);
+	} else if (sharedFinding(diagnosis)) {
+		info(
+			paint.dim(
+				`  "ender crash ${manifest.name} --share" tells the index which mod crashed, so its page can say so; "ender config shareCrashes true" tells it of each`,
+			),
+		);
+	}
 };
 
 /** ender crash [name]: why the newest launch that crashed did, what changed since the last that worked, and what to run. */
-export const crash = async ({ positionals, flags }) => {
+export const crash = async ({ positionals, flags }, { file = fileIndexIssue } = {}) => {
 	const { manifest, config } = await targetInstance(flags.instance ?? positionals[0]);
 	const diagnosis = await diagnoseNewest(manifest, config, { quiet: flags.json });
+
+	if (flags.share) {
+		if (!diagnosis)
+			throw new Error(`No launch of ${manifest.name} that ender recorded has crashed, so there is nothing to share`);
+
+		const shared = await shareCrash(manifest, diagnosis, { file });
+
+		if (flags.json) {
+			console.log(JSON.stringify(shared ?? { filed: null }, undefined, '\t'));
+
+			return 0;
+		}
+
+		if (!shared) {
+			fail(`ender blamed no mod it installed for ${manifest.name}'s crash, so there is nothing to tell the index`);
+
+			return 1;
+		}
+
+		done(
+			shared.filed.before
+				? `Told the index of this crash before: ${shared.filed.url}`
+				: `Told the index, as your GitHub account, in a public issue: ${shared.filed.url}`,
+		);
+
+		return 0;
+	}
 
 	if (flags.json) {
 		console.log(JSON.stringify(diagnosis ?? { launch: null, findings: [] }, undefined, '\t'));

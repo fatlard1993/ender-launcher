@@ -304,3 +304,62 @@ describe('blaming the code a crash went through', () => {
 		expect(finding.fix).toEqual(['ender drop gh:me/shiny']);
 	});
 });
+
+describe('telling the index of a crash', () => {
+	const diagnosis = {
+		launch: { code: 1, log: '/home/someone/.local/share/ender-launcher/instances/survival/launches/x.log' },
+		findings: [
+			{ rule: 'graphics-driver', said: 'The graphics driver crashed', mods: [], fix: [] },
+			{
+				rule: 'mod-crashed',
+				said: 'A mod crashed as the game loaded it',
+				mods: [
+					{ modId: 'shiny', key: 'github:me/shiny', version: '2.0', spec: 'gh:me/shiny', was: '1.9' },
+					{ modId: 'mystery' },
+				],
+				fix: ['ender add gh:me/shiny@1.9'],
+			},
+		],
+	};
+	const manifest = { name: 'survival', minecraft: '26.3', loader: { type: 'fabric', version: '0.17.0' } };
+
+	test('sends the first finding that blamed an installed mod: its rule, those mods by key and build, and the game alone', async () => {
+		const { shareCrash } = await import('../src/commands/crash');
+		const { crashOf, issueBody } = await import('../src/indexIssues');
+		const filed = [];
+		const shared = await shareCrash(manifest, diagnosis, {
+			file: async (kind, answer) => {
+				filed.push([kind, answer]);
+
+				return { number: 7, url: 'https://github.com/fatlard1993/ender-index/issues/7' };
+			},
+		});
+
+		expect(filed).toHaveLength(1);
+		expect(filed[0][0]).toBe('crash');
+
+		const body = issueBody('crash', shared.answer);
+
+		expect(body).not.toContain('/home/');
+		expect(body).not.toContain('mystery');
+		expect(crashOf(body)).toEqual({
+			rule: 'mod-crashed',
+			mods: [{ key: 'github:me/shiny', version: '2.0' }],
+			game: expect.stringMatching(/^Minecraft 26\.3, fabric 0\.17\.0, ender \d/),
+		});
+	});
+
+	test('sends nothing for a crash that blamed no installed mod, and reads no crash from another issue', async () => {
+		const { shareCrash } = await import('../src/commands/crash');
+		const { crashOf } = await import('../src/indexIssues');
+		let asked = false;
+		const file = async () => {
+			asked = true;
+		};
+
+		expect(await shareCrash(manifest, { findings: [diagnosis.findings[0]] }, { file })).toBeUndefined();
+		expect(asked).toBe(false);
+		expect(crashOf('### Mod\n\ngithub:a/b\n')).toBeUndefined();
+		expect(crashOf('### Rule\n\nnot a rule!\n\n### Mods\n\ngithub:a/b 1.0\n')).toBeUndefined();
+	});
+});

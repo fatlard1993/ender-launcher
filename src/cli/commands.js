@@ -266,10 +266,14 @@ export const commands = {
 	},
 	crash: {
 		summary: 'Why the newest launch crashed, what changed since it last worked, and what to run',
-		usage: 'ender crash [name]',
+		usage: 'ender crash [name] [--share]',
 		flags: {
 			...instanceFlag,
 			json: { type: 'boolean', description: 'Print the diagnosis as JSON, for a program to read' },
+			share: {
+				type: 'boolean',
+				description: 'Tell the index which mod crashed, as your GitHub account, in a public issue',
+			},
 		},
 		run: crashCommands.crash,
 	},

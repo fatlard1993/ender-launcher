@@ -12,6 +12,7 @@ export const INDEX_ISSUES = {
 	release: { title: 'I want a built release of this mod', labels: ['interest', 'release'], heading: 'Mod' },
 	pack: { title: 'List a pack', labels: ['pack'], heading: 'Pack' },
 	mod: { title: 'List a mod', labels: ['mod'], heading: 'Mod' },
+	crash: { title: 'My game crashed with this mod', labels: ['crash'] },
 };
 
 const HOST_SITES = { gh: 'github.com', cb: 'codeberg.org', gl: 'gitlab.com' };
@@ -38,8 +39,46 @@ export const modLink = named => {
 	return fits && parts.every(part => SEGMENT.test(part)) ? `https://${site}/${parts.join('/')}` : undefined;
 };
 
-/** The body an issue form writes for its one field. */
-export const issueBody = (kind, answer) => `### ${INDEX_ISSUES[kind].heading}\n\n${answer}\n`;
+/** The body an issue form writes: its one field's answer under its heading, or each of several under its own. */
+export const issueBody = (kind, answer) =>
+	typeof answer === 'string'
+		? `### ${INDEX_ISSUES[kind].heading}\n\n${answer}\n`
+		: Object.entries(answer)
+				.map(([heading, text]) => `### ${heading}\n\n${text}\n`)
+				.join('\n');
+
+/**
+ * What a crash report tells the index: the rule ender crash matched, the mods it blamed that ender installed, each by
+ * its key and build, and the game it ran on. Nothing else: no log, no path, no other mod. Undefined when it blamed none.
+ */
+export const crashAnswer = ({ finding, minecraft, loader, ender }) => {
+	const mods = finding.mods.filter(mod => mod.key && mod.version);
+
+	if (mods.length === 0) return undefined;
+
+	return {
+		Rule: finding.rule,
+		Mods: mods.map(mod => `${mod.key} ${mod.version}`).join('\n'),
+		Game: [`Minecraft ${minecraft}`, loader?.type && `${loader.type} ${loader.version ?? ''}`.trim(), `ender ${ender}`]
+			.filter(Boolean)
+			.join(', '),
+	};
+};
+
+/** A crash report read back from its issue's body: its rule, its mods by key and build, and its game; undefined when it is not one. */
+export const crashOf = body => {
+	const section = heading => body?.match(new RegExp(`### ${heading}\\s*\\n([\\s\\S]*?)(?=\\n### |$)`))?.[1].trim();
+	const rule = section('Rule');
+	const mods = (section('Mods') ?? '')
+		.split('\n')
+		.map(line => line.trim().match(/^([a-z]+:[^\s]+)\s+(\S+)$/))
+		.filter(Boolean)
+		.map(([, key, version]) => ({ key, version }));
+
+	if (!rule || !/^[a-z-]+$/.test(rule) || mods.length === 0) return undefined;
+
+	return { rule, mods, game: section('Game') ?? '' };
+};
 
 /** The issue this account opened before with the same title and answer, open or closed, or undefined. */
 const openedBefore = async (kind, answer, { fetcher, configured }) => {
