@@ -438,9 +438,15 @@ export const webApi = ({
 				: {};
 
 			try {
-				return json({ current: version, latest: await newest({ again: searchParams.has('again') }), how, ...folder });
+				return json({
+					current: version,
+					latest: await newest({ again: searchParams.has('again') }),
+					how,
+					keptBy: KEPT_BY[how],
+					...folder,
+				});
 			} catch (error) {
-				return json({ current: version, how, ...folder, error: error.message });
+				return json({ current: version, how, keptBy: KEPT_BY[how], ...folder, error: error.message });
 			}
 		}
 

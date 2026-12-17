@@ -97,6 +97,7 @@ describe('bringing ender up to date before a launch', () => {
 		expect(await upgradeBeforeLaunch({ who: 'self', pull, replace })).toBe(true);
 		expect(await upgradeBeforeLaunch({ who: 'brew', pull, replace })).toBe(false);
 		expect(await upgradeBeforeLaunch({ who: 'package', pull, replace })).toBe(false);
+		expect(await upgradeBeforeLaunch({ who: 'scoop', pull, replace })).toBe(false);
 		expect(asked).toEqual([['pull', '/ender'], ['replace']]);
 
 		const offline = async () => {

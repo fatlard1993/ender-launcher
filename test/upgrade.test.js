@@ -26,11 +26,31 @@ describe('ender upgrade', () => {
 	});
 
 	test('leaves an ender Homebrew installed to brew', async () => {
-		const { isBrewed } = await import('../src/commands/upgrade');
+		const { keeperOf } = await import('../src/commands/upgrade');
 
-		expect(isBrewed('/opt/homebrew/Cellar/ender/0.1.0/bin/ender')).toBe(true);
-		expect(isBrewed('/home/linuxbrew/.linuxbrew/Cellar/ender/0.1.0/bin/ender')).toBe(true);
-		expect(isBrewed('/home/me/.local/bin/ender')).toBe(false);
+		expect(keeperOf('/opt/homebrew/Cellar/ender/0.1.0/bin/ender')).toBe('brew');
+		expect(keeperOf('/home/linuxbrew/.linuxbrew/Cellar/ender/0.1.0/bin/ender')).toBe('brew');
+		expect(keeperOf('/home/me/.local/bin/ender')).toBeUndefined();
+	});
+
+	test('leaves an ender each package manager installed to it, naming the command that brings it up to date', async () => {
+		const { keeperOf, upgrade } = await import('../src/commands/upgrade');
+		const kept = {
+			scoop: 'C:\\Users\\me\\scoop\\apps\\ender\\current\\ender.exe',
+			winget: 'C:\\Users\\me\\AppData\\Local\\Microsoft\\WinGet\\Packages\\fatlard1993.Ender_x\\ender.exe',
+			choco: 'C:\\ProgramData\\chocolatey\\lib\\ender\\tools\\ender.exe',
+			nix: '/nix/store/abc-ender-0.4.8/bin/ender',
+			mise: '/home/me/.local/share/mise/installs/github-fatlard1993-ender-launcher/0.4.8/ender',
+		};
+
+		for (const [who, path] of Object.entries(kept)) {
+			expect(keeperOf(path)).toBe(who);
+			await expect(upgrade({ flags: {} }, { compiled: true, execPath: path })).rejects.toThrow(
+				/ brings it up to date$/,
+			);
+		}
+
+		expect(keeperOf('C:\\Users\\me\\AppData\\Local\\ender\\bin\\ender.exe')).toBeUndefined();
 	});
 
 	test('leaves an ender a system package installed in /usr/bin to its package manager', async () => {

@@ -21,25 +21,45 @@ export const binaryFor = (platform = process.platform, arch = process.arch) => {
 /** Whether this is a compiled ender, which carries its code inside it, rather than a checkout run by Bun. */
 export const isCompiled = (main = Bun.main) => main.startsWith('/$bunfs/') || main.includes('~BUN');
 
-/** Whether Homebrew keeps this binary, in its Cellar, where only brew should replace it. */
-export const isBrewed = (path = process.execPath) => path.includes('/Cellar/');
+/**
+ * Where each package manager keeps the binaries it installs, which only it should replace: by the path, with
+ * Windows' backslashes as slashes and in lower case, as its folders are named in any case there.
+ */
+const KEEPERS = {
+	brew: path => path.includes('/cellar/'),
+	scoop: path => path.includes('/scoop/apps/'),
+	winget: path => path.includes('/winget/packages/') || path.includes('/winget/links/'),
+	choco: path => path.includes('/chocolatey/lib/'),
+	nix: path => path.startsWith('/nix/store/'),
+	mise: path => path.includes('/mise/installs/'),
+	package: path => path.startsWith('/usr/bin/'),
+};
 
-/** Whether a system package keeps this binary, in /usr/bin, which only its package manager should write to. */
-export const isPackaged = (path = process.execPath) => path.startsWith('/usr/bin/');
+/** The package manager keeping this binary, by the name KEPT_BY gives it; undefined for one ender keeps itself. */
+export const keeperOf = (path = process.execPath) => {
+	const plain = path.replaceAll('\\', '/').toLowerCase();
+
+	return Object.keys(KEEPERS).find(who => KEEPERS[who](plain));
+};
 
 /** What brings up to date an ender that something other than itself replaces, by who that is. */
 export const KEPT_BY = {
 	brew: 'Homebrew installed this ender; brew upgrade ender brings it up to date',
-	package: 'A system package installed this ender in /usr/bin; the package manager that installed it brings it up to date',
+	scoop: 'Scoop installed this ender; scoop update ender brings it up to date',
+	winget: 'winget installed this ender; winget upgrade fatlard1993.Ender brings it up to date',
+	choco: 'Chocolatey installed this ender; choco upgrade ender brings it up to date',
+	nix: 'Nix installed this ender; the Nix profile or configuration that installed it brings it up to date',
+	mise: 'mise installed this ender; mise upgrade brings it up to date',
+	package:
+		'A system package installed this ender in /usr/bin; the package manager that installed it brings it up to date',
 	checkout: 'This ender runs from a checkout; git pull brings it up to date',
 };
 
-/** Who replaces this ender: itself, Homebrew, a system package, or git in the checkout it runs from. */
+/** Who brings this ender up to date: git for a checkout, a package manager for one it keeps, otherwise ender itself. */
 export const whoUpgrades = ({ compiled = isCompiled(), path = process.execPath } = {}) => {
 	if (!compiled) return 'checkout';
-	if (isBrewed(path)) return 'brew';
 
-	return isPackaged(path) ? 'package' : 'self';
+	return keeperOf(path) ?? 'self';
 };
 
 /** The app bundle this binary is the executable of, as a disk image installs it; undefined outside one. */
@@ -84,8 +104,9 @@ export const upgrade = async (
 		);
 	}
 
-	if (isBrewed(execPath)) throw new Error(KEPT_BY.brew);
-	if (isPackaged(execPath)) throw new Error(KEPT_BY.package);
+	const keeper = keeperOf(execPath);
+
+	if (keeper) throw new Error(KEPT_BY[keeper]);
 
 	const app = appBundleOf(execPath);
 

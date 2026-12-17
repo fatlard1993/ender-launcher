@@ -1308,6 +1308,7 @@ describe('bringing ender up to date from the page', () => {
 			current: version,
 			latest: '9.9.9',
 			how: 'brew',
+			keptBy: 'Homebrew installed this ender; brew upgrade ender brings it up to date',
 		});
 	});
 
@@ -1359,6 +1360,7 @@ describe('bringing ender up to date from the page', () => {
 			current: version,
 			latest: '9.9.9',
 			how: 'checkout',
+			keptBy: 'This ender runs from a checkout; git pull brings it up to date',
 			checkout: { changed: true, version: '9.9.9' },
 		});
 	});

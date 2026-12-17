@@ -60,7 +60,7 @@ export const upgradeBeforeLaunch = async ({
 	replace = replaceBinary,
 } = {}) => {
 	try {
-		if (who === 'brew' || who === 'package') {
+		if (who !== 'self' && who !== 'checkout') {
 			detail(KEPT_BY[who]);
 
 			return false;
