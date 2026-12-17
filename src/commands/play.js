@@ -11,6 +11,7 @@ import { done, fail, info, paint, step, warn } from '../out';
 import { markPassed } from '../played';
 import { AlreadyRunning, claimLaunch, raiseWindow } from '../running';
 import { relaunch, UPGRADED, upgradeBeforeLaunch } from '../selfUpdate';
+import { sayWhyItCrashed } from './crash';
 import { settingsFor, targetInstance } from './context';
 import { thankTheMakers, updateBeforeStart } from './mods';
 import { provisionServer, startServer } from './serve';
@@ -158,6 +159,12 @@ const startClient = async (manifest, config, settings, flags, notify) => {
 		dryRun: flags.dryRun,
 		notify,
 	});
+	if (code !== 0 && !flags.dryRun) {
+		await sayWhyItCrashed(manifest, config).catch(error =>
+			warn(`ender could not read why it crashed: ${error.message}`),
+		);
+	}
+
 	const mark = before === undefined ? undefined : markPassed(before, await instances.readPlayed(manifest.name));
 
 	if (mark) await thankTheMakers(manifest, config, mark, notify);

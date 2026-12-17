@@ -28,6 +28,7 @@ import {
 } from '../mods';
 import { done, fail, info, paint, plural, step, warn } from '../out';
 import { paths } from '../paths';
+import { recordSync } from '../instance/history';
 import { KINDS, reportAssets, syncAssets } from '../mods/assets';
 import { parseModSpec, refineModSpec, specFor, targetInstance } from './context';
 import { isRemote, packRevisions, refreshFromPack, sourceOf } from './packSource';
@@ -102,11 +103,17 @@ export const syncInstance = async (manifest, config, { withDependencies = true, 
 			})
 		: { assets: undefined, installed: [], removed: [], failures: [] };
 
-	await instances.writeLock(manifest.name, {
-		...lock,
-		...result.lock,
-		...(assets.assets ? { assets: assets.assets } : {}),
-	});
+	const written = { ...lock, ...result.lock, ...(assets.assets ? { assets: assets.assets } : {}) };
+
+	await instances.writeLock(manifest.name, written);
+	await recordSync(manifest.name, lock, written, {
+		cause: `ender ${process.argv.slice(2).join(' ')}`.trim(),
+		pack: manifest.pack && {
+			source: manifest.pack.source,
+			...(manifest.pack.version ? { version: manifest.pack.version } : {}),
+			...(manifest.pack.revision ? { revision: manifest.pack.revision } : {}),
+		},
+	}).catch(error => warn(`What this sync changed was not added to ${manifest.name}'s history: ${error.message}`));
 
 	reportSync({ ...result, modsDir: directory });
 	reportAssets(assets);

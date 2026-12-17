@@ -53,3 +53,11 @@ export const lockPath = name => join(instanceDir(name), 'instance.lock.json');
 export const runningPath = name => join(instanceDir(name), 'running.json');
 
 export const playedPath = name => join(instanceDir(name), 'played.json');
+
+export const historyPath = name => join(instanceDir(name), 'history.jsonl');
+
+export const launchesPath = name => join(instanceDir(name), 'launches.jsonl');
+
+export const launchLogsDir = name => join(instanceDir(name), 'launches');
+
+export const lastGoodPath = name => join(instanceDir(name), 'last-good.json');

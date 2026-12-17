@@ -558,6 +558,8 @@ export const webApi = ({
 		}
 
 		if (verb === 'support' && method === 'GET') return answerJson(['support', '--json', '--instance', name]);
+		if (verb === 'crash' && method === 'GET') return answerJson(['crash', '--json', '--instance', name]);
+		if (verb === 'history' && method === 'GET') return answerJson(['history', '--json', '--instance', name]);
 		if (verb === 'revisions' && method === 'GET') return answerJson(['revision', '--json', '--instance', name]);
 		if (verb === 'revision' && method === 'POST') {
 			const { revision } = await bodyOf(request);

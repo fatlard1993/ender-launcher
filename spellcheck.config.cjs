@@ -128,6 +128,7 @@ module.exports = {
 		'journeymap',
 		'jpg',
 		'jre',
+		'jsonl',
 		'jtracy',
 		'justfatlard',
 		'jvm',

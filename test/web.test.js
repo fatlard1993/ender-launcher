@@ -843,6 +843,8 @@ describe('every line the page has ender run', () => {
 		await api(request('/api/instances'));
 		await api(request('/api/instances/family'));
 		await api(request('/api/instances/family/support'));
+		await api(request('/api/instances/family/crash'));
+		await api(request('/api/instances/family/history'));
 		await api(request('/api/players'));
 		await send('POST', '/api/players', { name: 'Steve' });
 		await send('POST', '/api/players/Steve/use');
@@ -864,7 +866,7 @@ describe('every line the page has ender run', () => {
 
 		const lines = [...ran, ...started];
 
-		expect(lines.length).toBe(24);
+		expect(lines.length).toBe(26);
 
 		for (const argv of lines) {
 			const line = commandLine(argv);

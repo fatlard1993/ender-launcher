@@ -11,6 +11,8 @@ ender set [key] [value]      change a setting; bare `ender set` lists what is se
 ender bump <version>         move to another Minecraft version, carrying the loader
 ender clone <src> <name>     copy one under a new name
 ender explain                the launch plan, and where each piece of it came from
+ender crash                  why the newest launch crashed, and what to run
+ender history                every sync that changed its mods, newest first
 ender delete <name>          remove it; --purge takes the game directory too
 ender kept                   the game directories deleted instances left behind
 ```
@@ -43,6 +45,26 @@ ender launch --dry-run                   print the java command instead of runni
 An instance starts once at a time. A second `ender launch` while the first is still updating, or while its game is open, says so and exits 1 rather than starting another copy that the server would turn away as a duplicate login; on Linux with xdotool it brings the open game's window to the front. Started from a desktop button, with no terminal to read, `ender launch` says the same in a desktop notification that follows the launch through: starting, opening, and a crash if there is one.
 
 `ender install` downloads everything an instance needs without launching it. For scripts, `ender ls --names` and `ender account --names` print bare names, one per line, and `ender ls`, `ender info` and `ender account` take `--json`.
+
+## When it crashes
+
+Every launch keeps a copy of what the game printed, in the instance's `launches/` folder (the newest 10), and a line in `launches.jsonl` saying how it ended and which files it left: the game's crash report, and the report Java itself writes when the game dies below Java, `hs_err_pid*.log`. Whenever the game closes on its own, ender notes the mods it had, and every sync that changes them adds an entry to `history.jsonl`.
+
+So a crash ends with ender's reading of it, and `ender crash` says the whole of it:
+
+```
+:: survival ended with exit 1 at 2026-12-17 12:06
+  A mod crashed as the game loaded it
+    mr:sodium 0.6.1, was 0.6.0 at the last good launch
+    ender add mr:sodium@0.6.0
+  Changed since it last closed on its own, 2026-12-16 20:14:
+    ~ mr:sodium 0.6.0 -> 0.6.1
+    + gh:me/extra 1.0
+```
+
+It knows the messages Fabric, Forge, NeoForge, Mixin and Java print for a missing or mismatched dependency, a mod that crashed while loading, a Mixin that failed, the same mod twice, a mod built for a newer Java, memory running out, a client-only mod on a server, and a graphics driver crash. Each finding names the mods it blames by where ender has them from, and a command: a mod that changed since the last good launch goes back to the build that worked, one that did not is offered out. A game the system killed, as Linux does when memory runs out, is said to have been killed rather than to have ended with exit 137.
+
+`ender history` lists each sync that changed the mods, with the command that made it and the pack version it took. Both take `--json`, and ender web serves them at `/api/instances/<name>/crash` and `/history`.
 
 ## Accounts
 

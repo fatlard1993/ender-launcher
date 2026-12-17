@@ -38,6 +38,7 @@ Modrinth and CurseForge mods install too, as `mr:` and `cf:`. Many popular mods 
 - **Modpacks** in any common shape: `.mrpack`, CurseForge, packwiz, a Prism instance, or an ender pack.
 - **One pack for a household, with no accounts.** Publish an instance as a gist, and every client and the server that follow it take its changes at launch. The pack is a small file you own, which anyone can read and fork, and no service stands between you and your friends.
 - **A scan of every jar.** ender shows what a mod's code can reach: the network, other programs, native code. A jar that looks for other programs' logins is not installed unless you allow it.
+- **A crash ends with what to run.** ender reads what the game left behind, names the mod at fault by where it came from, and says what changed since the game last worked: `ender add mr:sodium@0.6.0` takes a mod back to the build that did.
 - **Servers**, made and filled the same way as clients.
 - **Accounts:** Microsoft sign-in, or offline names.
 - **New versions the day they ship.** ender reads Mojang's and the loaders' own metadata, with no mirror to wait for.
@@ -76,7 +77,7 @@ ender launch
 
 - [Getting started](docs/getting-started.md): installing, your first instance, importing a pack or a Prism instance, and `ender web`.
 - [Packs](docs/packs.md): the shapes ender imports, following a pack, the ender pack format, and what packs leave out.
-- [Instances and accounts](docs/instances.md): making, moving and deleting instances, launch options, and signing in.
+- [Instances and accounts](docs/instances.md): making, moving and deleting instances, launch options, what ender says when the game crashes, and signing in.
 - [Mods](docs/mods.md): how a mod is named, mods you are writing, the manifest, CurseForge without a key, GitHub releases, and what an update can reach.
 - [Servers](docs/servers.md): running a server instance for each loader.
 - [What ender runs on](docs/runs-on.md): systems, loaders, Java, older Minecraft versions, and caches.

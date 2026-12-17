@@ -3,7 +3,7 @@ import { commands } from './commands';
 
 const GROUPS = [
 	['Instances', ['ls', 'new', 'use', 'info', 'set', 'bump', 'clone', 'delete', 'kept', 'import', 'export']],
-	['Running', ['install', 'launch', 'explain']],
+	['Running', ['install', 'launch', 'explain', 'crash']],
 	[
 		'Mods',
 		[
@@ -16,6 +16,7 @@ const GROUPS = [
 			'scan',
 			'follow',
 			'revision',
+			'history',
 			'support',
 			'share',
 			'submit',

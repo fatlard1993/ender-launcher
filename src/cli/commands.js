@@ -1,4 +1,5 @@
 import * as accountCommands from '../commands/account';
+import * as crashCommands from '../commands/crash';
 import * as desktopCommands from '../commands/desktop';
 import * as instanceCommands from '../commands/instances';
 import * as keptCommands from '../commands/kept';
@@ -258,6 +259,25 @@ export const commands = {
 		usage: 'ender support [--instance name]',
 		flags: { ...instanceFlag, json: { type: 'boolean', description: 'Print the authors and links as JSON' } },
 		run: modCommands.support,
+	},
+	crash: {
+		summary: 'Why the newest launch crashed, what changed since it last worked, and what to run',
+		usage: 'ender crash [name]',
+		flags: {
+			...instanceFlag,
+			json: { type: 'boolean', description: 'Print the diagnosis as JSON, for a program to read' },
+		},
+		run: crashCommands.crash,
+	},
+	history: {
+		summary: "Every sync that changed an instance's mods, newest first",
+		usage: 'ender history [name]',
+		flags: {
+			...instanceFlag,
+			all: { type: 'boolean', description: 'Show every sync, not only the newest 20' },
+			json: { type: 'boolean', description: 'Print the history as JSON, oldest first, for a program to read' },
+		},
+		run: crashCommands.history,
 	},
 	web: {
 		summary: 'Browse the index in your browser and manage your instances there: make, import, update, launch, publish',

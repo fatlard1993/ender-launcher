@@ -3,7 +3,9 @@ import { delimiter, join } from 'node:path';
 
 import { version } from '../package.json';
 import { profileFor } from './auth';
-import { addPlayed } from './instance';
+import { wasKilled } from './crash';
+import { addPlayed, readLock } from './instance';
+import { launchLogFor, recordLaunch, writeLastGood } from './instance/history';
 import { selectJava } from './java';
 import { paths } from './paths';
 import { detail, done, fail, step, warn } from './out';
@@ -106,25 +108,93 @@ export const launch = async (plan, instance, options) => {
 	}
 
 	const started = Date.now();
-	const child = Bun.spawn(command, {
-		cwd: instance.gameDir,
-		stdio: ['inherit', 'inherit', 'inherit'],
-		env: { ...process.env, ...instance.env },
+	const logPath = await launchLogFor(instance.name, started).catch(error => {
+		warn(`This launch's output is not kept for ender crash: ${error.message}`);
 	});
+	const running = runCopying(command, { cwd: instance.gameDir, env: { ...process.env, ...instance.env } }, logPath);
 
 	await options.notify?.(
 		`Opening ${instance.name}`,
 		options.quickPlay?.server ? `Minecraft is loading, then joins ${options.quickPlay.server}` : 'Minecraft is loading',
 	);
 
-	const code = await child.exited;
+	const { code, signal } = await running;
 
 	await addPlayed(instance.name, Date.now() - started).catch(error =>
 		warn(`This session was not counted toward ${instance.name}'s play time: ${error.message}`),
 	);
-	await sayHowItEnded(instance, code, started, options.notify);
+
+	const ending = await endingOf(instance, { code, signal, started, log: logPath });
+
+	await recordLaunch(instance.name, ending).catch(error =>
+		warn(`This launch was not recorded for ender crash: ${error.message}`),
+	);
+
+	if (ending.code === 0) {
+		await writeLastGood(instance.name, await readLock(instance.name)).catch(error =>
+			warn(`${instance.name}'s mods were not noted as working: ${error.message}`),
+		);
+	}
+
+	await sayHowItEnded(instance, ending, options.notify);
 
 	return code;
+};
+
+/**
+ * Runs the game with its output printed where ender prints, and copied into `logPath` as it comes, when given one;
+ * answers how it ended.
+ */
+export const runCopying = async (
+	command,
+	{ cwd, env },
+	logPath,
+	{ out = process.stdout, err = process.stderr } = {},
+) => {
+	const log = logPath ? Bun.file(logPath).writer() : undefined;
+	const child = Bun.spawn(command, {
+		cwd,
+		env,
+		stdio: ['inherit', log ? 'pipe' : 'inherit', log ? 'pipe' : 'inherit'],
+	});
+	const copy = async (stream, to) => {
+		for await (const chunk of stream) {
+			to.write(chunk);
+			log.write(chunk);
+		}
+	};
+	const [code] = await Promise.all([child.exited, ...(log ? [copy(child.stdout, out), copy(child.stderr, err)] : [])]);
+
+	await log?.end();
+
+	return { code, ...(child.signalCode ? { signal: child.signalCode } : {}) };
+};
+
+/** The JVM's own crash files, which it writes into the game folder when the game dies below Java. */
+export const jvmCrashSince = async (gameDir, since) => {
+	const names = (await readdir(gameDir).catch(() => [])).filter(name => /^hs_err_pid\d+\.log$/.test(name));
+	const files = await Promise.all(
+		names.map(async name => ({ path: join(gameDir, name), at: (await stat(join(gameDir, name))).mtimeMs })),
+	);
+
+	return files.filter(file => file.at >= since).sort((a, b) => b.at - a.at)[0]?.path;
+};
+
+/** How a launch ended, as ender crash reads it: its exit, and every file the game or the JVM left about it. */
+export const endingOf = async (instance, { code, signal, started, log, ended = Date.now() }) => ({
+	started: new Date(started).toISOString(),
+	ended: new Date(ended).toISOString(),
+	code,
+	...(signal ? { signal } : {}),
+	...(log ? { log } : {}),
+	...(code === 0 ? {} : await leftBehind(instance.gameDir, started)),
+});
+
+const leftBehind = async (gameDir, started) => {
+	const crashReport = await crashReportSince(gameDir, started);
+	const jvmCrash = await jvmCrashSince(gameDir, started);
+
+	return { ...(crashReport ? { crashReport } : {}), ...(jvmCrash ? { jvmCrash } : {}) };
 };
 
 /** The crash report the game wrote since `since`, the newest if several; undefined when it wrote none. */
@@ -138,20 +208,44 @@ export const crashReportSince = async (gameDir, since) => {
 	return reports.filter(report => report.at >= since).sort((a, b) => b.at - a.at)[0]?.path;
 };
 
-const sayHowItEnded = async (instance, code, started, notify) => {
-	if (code === 0) {
-		done(`${instance.name} closed`);
+const whereToLook = ending => {
+	if (ending.crashReport) return `its crash report is ${ending.crashReport}`;
+	if (ending.jvmCrash) return `Java itself crashed, below the game; its report is ${ending.jvmCrash}`;
+
+	return `its log is ${ending.log ?? 'logs/latest.log in its game folder'}`;
+};
+
+/** The sentence saying how a launch ended, and where to look, as the terminal and the desktop say it. */
+export const endedSentence = (name, ending) => {
+	if (ending.code === 0) return { title: `${name} closed` };
+
+	const where = whereToLook(ending);
+
+	if (wasKilled(ending)) {
+		return {
+			title: `${name} was stopped by the system`,
+			line: `${name} was killed from outside the game, most often by the system running out of memory; ${where}`,
+			where,
+		};
+	}
+
+	if (ending.crashReport || ending.jvmCrash) {
+		return { title: `${name} crashed`, line: `${name} crashed (exit ${ending.code}); ${where}`, where };
+	}
+
+	return { title: `${name} closed unexpectedly`, line: `${name} ended with exit ${ending.code}; ${where}`, where };
+};
+
+const sayHowItEnded = async (instance, ending, notify) => {
+	const said = endedSentence(instance.name, ending);
+
+	if (ending.code === 0) {
+		done(said.title);
 
 		return;
 	}
 
-	const report = await crashReportSince(instance.gameDir, started);
+	fail(said.line);
 
-	const where = report ? `its crash report is ${report}` : `its log is ${join(instance.gameDir, 'logs', 'latest.log')}`;
-
-	fail(
-		report ? `${instance.name} crashed (exit ${code}); ${where}` : `${instance.name} ended with exit ${code}; ${where}`,
-	);
-
-	await notify?.(`${instance.name} ${report ? 'crashed' : 'closed unexpectedly'}`, where, { urgency: 'critical' });
+	await notify?.(said.title, said.where, { urgency: 'critical' });
 };

@@ -1,0 +1,169 @@
+import { join } from 'node:path';
+
+import { diagnose } from '../crash';
+import * as instances from '../instance';
+import { lockChanges, readHistory, readLastGood, readLaunches } from '../instance/history';
+import { readJson } from '../json';
+import { specFor } from '../mods/spec';
+import { done, info, paint, step } from '../out';
+import { paths } from '../paths';
+import { settingsFor, targetInstance } from './context';
+
+/** How much of a log is read, from its end, where a crash is. */
+const LOG_TAIL = 2 * 1024 * 1024;
+
+const tailOf = async path => {
+	if (!path) return undefined;
+
+	const file = Bun.file(path);
+
+	if (!(await file.exists())) return undefined;
+
+	return file.slice(Math.max(0, file.size - LOG_TAIL)).text();
+};
+
+/** A moment as the clock on this machine reads it, to the minute. */
+export const localTime = iso => new Date(iso).toLocaleString('sv-SE').slice(0, 16);
+
+/** A lock key as a player types it: `modrinth:sodium` as mr:sodium; a key ender has no prefix for, as it is. */
+export const keySpelling = key => {
+	const at = key.indexOf(':');
+	const spelled = specFor(key.slice(0, at), key.slice(at + 1));
+
+	return spelled.startsWith('undefined') ? key : spelled;
+};
+
+const changeLines = changes => [
+	...changes.changed.map(({ key, from, to }) => `~ ${keySpelling(key)} ${from} -> ${to}`),
+	...changes.added.map(({ key, version }) => `+ ${keySpelling(key)} ${version ?? ''}`.trimEnd()),
+	...changes.removed.map(({ key, version }) => `- ${keySpelling(key)} ${version ?? ''}`.trimEnd()),
+];
+
+/** The newest launch that did not close on its own, read for why: what the diagnosis gives, with the launch itself. */
+export const diagnoseNewest = async (manifest, config) => {
+	const launch = (await readLaunches(manifest.name)).findLast(record => record.code !== 0);
+
+	if (!launch) return undefined;
+
+	const lock = await instances.readLock(manifest.name);
+	const lastGood = await readLastGood(manifest.name);
+	const diagnosis = diagnose({
+		texts: {
+			crashReport: await tailOf(launch.crashReport),
+			jvmCrash: await tailOf(launch.jvmCrash),
+			log: await tailOf(launch.log ?? join(manifest.gameDir, 'logs', 'latest.log')),
+		},
+		lock,
+		idsByChecksum: await readJson(join(paths.cache, 'mod-ids.json'), {}),
+		changes: lastGood ? lockChanges(lastGood, lock) : undefined,
+		ending: launch,
+		memoryMax: settingsFor(manifest, config).memory?.max ?? 4096,
+	});
+
+	return { launch, lastGood: lastGood?.at, ...diagnosis };
+};
+
+const sayFinding = finding => {
+	info(`  ${finding.said}`);
+
+	for (const mod of finding.mods) {
+		const name = mod.spec ?? mod.key ?? mod.modId;
+		const was = mod.was === undefined ? '' : `, was ${mod.was} at the last good launch`;
+
+		info(paint.dim(`    ${name}${mod.version ? ` ${mod.version}` : ''}${was}`));
+	}
+
+	for (const command of finding.fix) info(`    ${paint.cyan(command)}`);
+};
+
+/** The top finding of the newest crash, said after the crash line itself, so a crash ends with what to do. */
+export const sayWhyItCrashed = async (manifest, config) => {
+	const diagnosis = await diagnoseNewest(manifest, config);
+	const [top] = diagnosis?.findings ?? [];
+
+	if (top) sayFinding(top);
+
+	info(paint.dim(`  "ender crash ${manifest.name}" reads all it left behind, and what changed since it last worked`));
+};
+
+/** ender crash [name]: why the newest launch that crashed did, what changed since the last that worked, and what to run. */
+export const crash = async ({ positionals, flags }) => {
+	const { manifest, config } = await targetInstance(flags.instance ?? positionals[0]);
+	const diagnosis = await diagnoseNewest(manifest, config);
+
+	if (flags.json) {
+		console.log(JSON.stringify(diagnosis ?? { launch: null, findings: [] }, undefined, '\t'));
+
+		return 0;
+	}
+
+	if (!diagnosis) {
+		done(`No launch of ${manifest.name} that ender recorded has crashed`);
+
+		return 0;
+	}
+
+	const { launch, findings, changes, lastGood } = diagnosis;
+
+	step(
+		`${manifest.name} ended with exit ${launch.code}${launch.signal ? ` (${launch.signal})` : ''} at ${localTime(launch.ended)}`,
+	);
+
+	for (const [label, path] of [
+		['crash report', launch.crashReport],
+		['java report', launch.jvmCrash],
+		['log', launch.log],
+	]) {
+		if (path) info(paint.dim(`  ${label.padEnd(12)} ${path}`));
+	}
+
+	if (findings.length === 0) info('  ender knows none of the messages in what it left behind');
+
+	for (const finding of findings) sayFinding(finding);
+
+	if (!changes) {
+		info(paint.dim(`  ${manifest.name} has not closed on its own since ender began noting it, so nothing to compare`));
+	} else if (changeLines(changes).length === 0) {
+		info(paint.dim(`  Its mods are as they were when it last closed on its own, ${localTime(lastGood)}`));
+	} else {
+		info(`  Changed since it last closed on its own, ${localTime(lastGood)}:`);
+
+		for (const line of changeLines(changes)) info(`    ${line}`);
+
+		if (manifest.pack) info(paint.dim(`    "ender history ${manifest.name}" shows each pack revision it took`));
+	}
+
+	return 0;
+};
+
+/** ender history [name]: every sync that changed an instance's mods, newest first. */
+export const history = async ({ positionals, flags }) => {
+	const { manifest } = await targetInstance(flags.instance ?? positionals[0]);
+	const entries = await readHistory(manifest.name);
+
+	if (flags.json) {
+		console.log(JSON.stringify(entries, undefined, '\t'));
+
+		return 0;
+	}
+
+	if (entries.length === 0) {
+		done(`No sync has changed ${manifest.name}'s mods since ender began noting them`);
+
+		return 0;
+	}
+
+	const shown = flags.all ? entries : entries.slice(-20);
+
+	for (const entry of shown.toReversed()) {
+		const pack = entry.pack?.version ? paint.dim(` pack ${entry.pack.version}`) : '';
+
+		info(`${paint.bold(localTime(entry.at))} ${entry.cause}${pack}`);
+
+		for (const line of changeLines(entry)) info(`  ${line}`);
+	}
+
+	if (shown.length < entries.length) info(paint.dim(`  ${entries.length - shown.length} earlier; --all shows them`));
+
+	return 0;
+};
