@@ -1,9 +1,10 @@
-import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 
-import { diagnose } from '../src/crash';
+import { codeOwners } from '../src/commands/crash';
+import { diagnose, framesIn } from '../src/crash';
 import {
 	LOGS_KEPT,
 	launchLogFor,
@@ -14,6 +15,7 @@ import {
 	recordSync,
 } from '../src/instance/history';
 import { endedSentence, endingOf, jvmCrashSince, runCopying } from '../src/launch';
+import { jar } from './jars';
 
 let home, previous;
 
@@ -213,5 +215,92 @@ describe('reading why it crashed', () => {
 			one('java.lang.OutOfMemoryError: Java heap space\njava.lang.OutOfMemoryError: Java heap space'),
 		).toHaveLength(1);
 		expect(one('[Render thread/INFO]: Loading 12 mods')).toEqual([]);
+	});
+});
+
+describe('blaming the code a crash went through', () => {
+	const installed = async () => {
+		const modsDir = join(home, 'mods');
+
+		await mkdir(modsDir, { recursive: true });
+
+		const fabricModule = await jar(home, { 'net/fabricmc/fabric/impl/Render.class': 'x' });
+		const api = await jar(home, {
+			'fabric.mod.json': '{}',
+			'META-INF/jars/fabric-rendering-v1.jar': await readFile(fabricModule),
+			'com/google/gson/Gson.class': 'x',
+		});
+		const shiny = await jar(home, { 'me/shiny/Renderer.class': 'x', 'shiny.mixins.json': '{}' });
+
+		await rename(api, join(modsDir, 'fabric-api.jar'));
+		await rename(shiny, join(modsDir, 'shiny.jar'));
+
+		const lock = {
+			mods: [
+				{
+					key: 'modrinth:fabric-api',
+					source: 'modrinth',
+					id: 'fabric-api',
+					version: '0.100',
+					filename: 'fabric-api.jar',
+				},
+				{ key: 'github:me/shiny', source: 'github', id: 'me/shiny', version: '2.0', filename: 'shiny.jar' },
+			],
+		};
+
+		return { lock, owners: await codeOwners(modsDir, lock) };
+	};
+
+	test("reads the frames of a trace, with a module or class loader before the class, and a JVM crash file's", () => {
+		expect(
+			framesIn(
+				'\tat java.base/java.lang.Thread.run(Thread.java:1)\n\tat knot//me.shiny.Renderer.draw(Renderer.java:9)\nj  me.shiny.Renderer.flush()V+3',
+			),
+		).toEqual(['java.lang.Thread', 'me.shiny.Renderer', 'me.shiny.Renderer']);
+	});
+
+	test('finds the jar holding a class, and a class in a jar a mod bundles, and the jar declaring a Mixin config', async () => {
+		const { owners } = await installed();
+
+		expect(owners.jarOf('me.shiny.Renderer').key).toBe('github:me/shiny');
+		expect(owners.jarOf('net.fabricmc.fabric.impl.Render').key).toBe('modrinth:fabric-api');
+		expect(owners.configOf('shiny.mixins.json').key).toBe('github:me/shiny');
+		expect(owners.jarOf('nobody.Here')).toBeUndefined();
+	});
+
+	test('a crash no rule knows names the first mod whose code it went through, past the game and Java', async () => {
+		const { lock, owners } = await installed();
+		const [finding] = diagnose({
+			texts: {
+				crashReport: [
+					'java.lang.NullPointerException: boom',
+					'\tat com.google.gson.Gson.fromJson(Gson.java:1)',
+					'\tat net.minecraft.client.Minecraft.render(Minecraft.java:1)',
+					'\tat me.shiny.Renderer.draw(Renderer.java:9)',
+					'\tat net.fabricmc.fabric.impl.Render.go(Render.java:2)',
+				].join('\n'),
+			},
+			lock,
+			changes: lockChanges({ mods: [{ key: 'github:me/shiny', version: '1.9' }] }, lock),
+			...owners,
+		}).findings;
+
+		expect(finding).toMatchObject({
+			rule: 'in-the-stack',
+			mods: [{ spec: 'gh:me/shiny', by: 'stack', inClass: 'me.shiny.Renderer', was: '1.9' }],
+			fix: ['ender add gh:me/shiny@1.9'],
+		});
+	});
+
+	test('a Mixin failure that names no installed mod is blamed on the jar declaring its config', async () => {
+		const { lock, owners } = await installed();
+		const [finding] = diagnose({
+			texts: { log: 'Mixin [shiny.mixins.json:RendererMixin from mod unknown] from phase [DEFAULT] in config FAILED' },
+			lock,
+			...owners,
+		}).findings;
+
+		expect(finding.mods.map(mod => mod.spec ?? mod.modId)).toEqual(['unknown', 'gh:me/shiny']);
+		expect(finding.fix).toEqual(['ender drop gh:me/shiny']);
 	});
 });

@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 
+import { listEntries, readEntry, zipEntries } from '../archive';
 import { diagnose } from '../crash';
 import * as instances from '../instance';
 import { lockChanges, readHistory, readLastGood, readLaunches } from '../instance/history';
@@ -39,15 +40,58 @@ const changeLines = changes => [
 	...changes.removed.map(({ key, version }) => `- ${keySpelling(key)} ${version ?? ''}`.trimEnd()),
 ];
 
+/** How much of a jar bundled inside a mod is read to list its classes. */
+const NESTED_MOST = 32 * 1024 * 1024;
+
+/**
+ * Which installed mod holds each class and each Mixin config, by the names in its jar and in the jars it bundles, one
+ * level in, where Fabric API keeps its modules. A jar that cannot be read holds nothing here.
+ */
+export const codeOwners = async (modsDir, lock) => {
+	const classes = new Map();
+	const configs = new Map();
+	const note = (names, entry) => {
+		for (const name of names) {
+			if (name.endsWith('.class')) classes.set(name.slice(0, -6).replaceAll('/', '.'), entry);
+			else if (/mixins?[\w.-]*\.json$/i.test(name) && !name.includes('/')) configs.set(name, entry);
+		}
+	};
+
+	for (const entry of lock?.mods ?? []) {
+		if (!entry.filename) continue;
+
+		const path = join(modsDir, entry.filename);
+		const names = await listEntries(path).catch(() => []);
+
+		note(names, entry);
+
+		for (const inner of names.filter(name => /^META-INF\/jars\/[^/]+\.jar$/.test(name))) {
+			const bytes = await readEntry(path, inner, NESTED_MOST).catch(() => undefined);
+
+			if (bytes)
+				note(
+					zipEntries(bytes).map(({ name }) => name),
+					entry,
+				);
+		}
+	}
+
+	return { jarOf: name => classes.get(name), configOf: name => configs.get(name) };
+};
+
 /** The newest launch that did not close on its own, read for why: what the diagnosis gives, with the launch itself. */
-export const diagnoseNewest = async (manifest, config) => {
+export const diagnoseNewest = async (manifest, config, { quiet = false } = {}) => {
 	const launch = (await readLaunches(manifest.name)).findLast(record => record.code !== 0);
 
 	if (!launch) return undefined;
 
 	const lock = await instances.readLock(manifest.name);
 	const lastGood = await readLastGood(manifest.name);
+	if (!quiet) step(`Reading which of ${manifest.name}'s ${lock.mods.length} jars hold the code in the crash`);
+
+	const owners = await codeOwners(instances.modsDir(manifest), lock);
 	const diagnosis = diagnose({
+		...owners,
 		texts: {
 			crashReport: await tailOf(launch.crashReport),
 			jvmCrash: await tailOf(launch.jvmCrash),
@@ -69,8 +113,13 @@ const sayFinding = finding => {
 	for (const mod of finding.mods) {
 		const name = mod.spec ?? mod.key ?? mod.modId;
 		const was = mod.was === undefined ? '' : `, was ${mod.was} at the last good launch`;
+		const how =
+			{
+				stack: `, whose code is in the crash${mod.inClass ? ` (${mod.inClass})` : ''}`,
+				'mixin config': ', by its Mixin config',
+			}[mod.by] ?? '';
 
-		info(paint.dim(`    ${name}${mod.version ? ` ${mod.version}` : ''}${was}`));
+		info(paint.dim(`    ${name}${mod.version ? ` ${mod.version}` : ''}${was}${how}`));
 	}
 
 	for (const command of finding.fix) info(`    ${paint.cyan(command)}`);
@@ -89,7 +138,7 @@ export const sayWhyItCrashed = async (manifest, config) => {
 /** ender crash [name]: why the newest launch that crashed did, what changed since the last that worked, and what to run. */
 export const crash = async ({ positionals, flags }) => {
 	const { manifest, config } = await targetInstance(flags.instance ?? positionals[0]);
-	const diagnosis = await diagnoseNewest(manifest, config);
+	const diagnosis = await diagnoseNewest(manifest, config, { quiet: flags.json });
 
 	if (flags.json) {
 		console.log(JSON.stringify(diagnosis ?? { launch: null, findings: [] }, undefined, '\t'));
