@@ -20,6 +20,8 @@ ender and its [index](https://fatlard1993.github.io/ender-index/) work from what
 | What a jar's code can reach | shown before you install it | not shown |
 | Leaving | a topic on the repository, no one to ask | deleting the project |
 
+For an author, ender means more players see your work, with nothing new to keep up. Your releases stay where they are, and ender puts them in front of players beside Modrinth and CurseForge. It is also a paved path off those platforms, whenever you want it: players install straight from your own releases, so if you stop uploading to a store, they still get every release.
+
 Players see who they are supporting:
 
 - `ender support` lists the authors of an instance's mods, with a link for each way they take support.
@@ -34,7 +36,7 @@ Modrinth and CurseForge mods install too, as `mr:` and `cf:`. Many popular mods 
 - **Instances** for any Minecraft version, with Fabric, Quilt, Forge, NeoForge or no loader. ender fetches the Java each version needs.
 - **Mods** from releases on GitHub, Codeberg and GitLab, or from Modrinth and CurseForge, with what they depend on.
 - **Modpacks** in any common shape: `.mrpack`, CurseForge, packwiz, a Prism instance, or an ender pack.
-- **One pack for a household.** Publish an instance as a gist, and every client and the server that follow it take its changes at launch.
+- **One pack for a household, with no accounts.** Publish an instance as a gist, and every client and the server that follow it take its changes at launch. The pack is a small file you own, which anyone can read and fork, and no service stands between you and your friends.
 - **A scan of every jar.** ender shows what a mod's code can reach: the network, other programs, native code. A jar that looks for other programs' logins is not installed unless you allow it.
 - **Servers**, made and filled the same way as clients.
 - **Accounts:** Microsoft sign-in, or offline names.
