@@ -1,5 +1,5 @@
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 
@@ -383,37 +383,44 @@ describe('a macOS profile', () => {
 const bwrap = process.platform === 'linux' ? Bun.which('bwrap') : null;
 
 describe.skipIf(!bwrap)('a real bubblewrap sandbox on this machine', () => {
-	test('reads the game folder, and cannot read a key under ~/.ssh beside it', async () => {
-		const gameDir = join(home, 'game');
+	test('reads the game folder, and cannot read a key under ~/.ssh beside it, even where a folder it shows holds the home', async () => {
+		// Outside /tmp, which the sandbox's own /tmp would hide whatever else it did.
+		const shown = await realpath(await mkdtemp(join(homedir(), '.ender-sandbox-test-')));
+		const player = join(shown, 'player');
+		const gameDir = join(player, 'game');
 
-		await mkdir(join(home, '.ssh'), { recursive: true });
-		await mkdir(gameDir, { recursive: true });
-		await writeFile(join(home, '.ssh/id_dummy'), 'not a real key');
-		await writeFile(join(gameDir, 'options.txt'), 'fov:70');
+		try {
+			await mkdir(join(player, '.ssh'), { recursive: true });
+			await mkdir(gameDir, { recursive: true });
+			await writeFile(join(player, '.ssh/id_dummy'), 'not a real key');
+			await writeFile(join(gameDir, 'options.txt'), 'fov:70');
 
-		const binds = gameBinds({ instance: { gameDir } });
+			const binds = gameBinds({ instance: { gameDir } });
 
-		await Promise.all(binds.writable.map(path => mkdir(path, { recursive: true })));
+			await Promise.all(binds.writable.map(path => mkdir(path, { recursive: true })));
 
-		const args = bubblewrapArguments({ system: await linuxSystem({ home }), binds, home, gameDir });
+			const linux = await linuxSystem({ home: player });
+			const args = bubblewrapArguments({
+				system: { ...linux, readOnly: [...linux.readOnly, shown] },
+				binds,
+				home: player,
+				gameDir,
+			});
 
-		const refused = await probeBubblewrap(bwrap, args);
+			expect(await probeBubblewrap(bwrap, args)).toBeUndefined();
 
-		if (refused) {
-			console.warn(`bubblewrap cannot make a sandbox on this machine, so this test checks nothing: ${refused}`);
+			const run = async command => {
+				const child = Bun.spawn([bwrap, ...args, '--', ...command], { stdout: 'pipe', stderr: 'pipe' });
 
-			return;
+				return { code: await child.exited, out: await new Response(child.stdout).text() };
+			};
+
+			expect(await run(['cat', 'options.txt'])).toEqual({ code: 0, out: 'fov:70' });
+			expect((await run(['cat', join(player, '.ssh/id_dummy')])).code).not.toBe(0);
+			expect((await run(['sh', '-c', `echo x > ${join(player, 'escaped')}`])).code).toBe(0);
+			expect(await Bun.file(join(player, 'escaped')).exists()).toBe(false);
+		} finally {
+			await rm(shown, { recursive: true, force: true });
 		}
-
-		const run = async command => {
-			const child = Bun.spawn([bwrap, ...args, '--', ...command], { stdout: 'pipe', stderr: 'pipe' });
-
-			return { code: await child.exited, out: await new Response(child.stdout).text() };
-		};
-
-		expect(await run(['cat', 'options.txt'])).toEqual({ code: 0, out: 'fov:70' });
-		expect((await run(['cat', join(home, '.ssh/id_dummy')])).code).not.toBe(0);
-		expect((await run(['sh', '-c', `echo x > ${join(home, 'escaped')}`])).code).toBe(0);
-		expect(await Bun.file(join(home, 'escaped')).exists()).toBe(false);
 	});
 });
