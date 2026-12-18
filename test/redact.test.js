@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
@@ -62,6 +62,95 @@ describe('tokens ender writes or prints', () => {
 			expect(text).toContain(`Session ${TOKEN_LEFT_OUT} ready`);
 		}
 	});
+
+	/** An instance whose game is a script that prints the command it was started with, played by a signed in account. */
+	const launchable = async () => {
+		const instances = await import('../src/instance');
+		const accounts = await import('../src/auth/accounts');
+		const java = join(home, 'java');
+		const manifest = await instances.create('survival');
+
+		await writeFile(
+			java,
+			'#!/bin/sh\nif [ "$1" = "-version" ]; then echo \'openjdk version "21.0.1"\' >&2; exit 0; fi\necho "started as: $*"\necho "and its errors: $*" >&2\n',
+			{ mode: 0o755 },
+		);
+		await instances.writeLock('survival', { mods: [] });
+		await accounts.writeAccounts({
+			active: 'Ada',
+			accounts: {
+				Ada: {
+					kind: 'microsoft',
+					name: 'Ada',
+					uuid: 'a1',
+					clientId: 'cid',
+					token: ACCESS,
+					expiresAt: Date.now() + 864e5,
+				},
+			},
+		});
+
+		const plan = {
+			id: '26.3',
+			versionType: 'release',
+			assetIndexId: '26',
+			javaMajor: 21,
+			libraries: [],
+			clientJar: { path: join(home, 'client.jar') },
+			nativesDirectory: join(home, 'natives', '26.3'),
+			jvmArguments: [],
+			mainClass: 'net.minecraft.client.main.Main',
+			gameArguments: ['--username', '${auth_player_name}', '--accessToken', '${auth_access_token}'],
+		};
+		const options = { javaPath: java, memory: { min: 512, max: 1024 }, sandbox: { setting: 'off' } };
+
+		return { plan, manifest, options };
+	};
+
+	test.skipIf(process.platform === 'win32')(
+		'are left out of the command ender launch --dry-run prints, which the game is started with',
+		async () => {
+			const { launch, TOKEN_LEFT_OUT } = await import('../src/launch');
+			const { plan, manifest, options } = await launchable();
+			const { text } = await printed(() => launch(plan, manifest, { ...options, dryRun: true }));
+
+			expect(text).toContain(`--accessToken ${TOKEN_LEFT_OUT}`);
+			expect(text).not.toContain(ACCESS);
+		},
+	);
+
+	test.skipIf(process.platform === 'win32')(
+		"are left out of a launched game's output, in the terminal and in the launch log ender crash reads",
+		async () => {
+			const { launch, TOKEN_LEFT_OUT } = await import('../src/launch');
+			const { launchLogsDir } = await import('../src/paths');
+			const { plan, manifest, options } = await launchable();
+			const shown = [];
+			const real = { out: process.stdout.write, err: process.stderr.write };
+			const keep = chunk => shown.push(Buffer.from(chunk).toString()) > 0;
+
+			process.stdout.write = keep;
+			process.stderr.write = keep;
+
+			try {
+				await printed(() => launch(plan, manifest, options));
+			} finally {
+				process.stdout.write = real.out;
+				process.stderr.write = real.err;
+			}
+
+			const logs = await readdir(launchLogsDir('survival'));
+			const kept = await Bun.file(join(launchLogsDir('survival'), logs[0])).text();
+
+			for (const text of [shown.join(''), kept]) {
+				expect(text).toContain(`Main --username Ada --accessToken ${TOKEN_LEFT_OUT}\n`);
+				expect(text).toContain(
+					`and its errors: -Xms512M -Xmx1024M net.minecraft.client.main.Main --username Ada --accessToken ${TOKEN_LEFT_OUT}`,
+				);
+				expect(text).not.toContain(ACCESS);
+			}
+		},
+	);
 
 	test('are left out of an error ender prints, as one naming a token pasted in the wrong place', async () => {
 		const { main } = await import('../src/cli');
