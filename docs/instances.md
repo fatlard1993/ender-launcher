@@ -77,7 +77,7 @@ It knows the messages Fabric, Quilt, Forge, NeoForge, Mixin and Java print for a
 
 Before every sync, ender keeps each jar the instance has in its `undo/` folder, linked where the disk allows so it takes no more room, and keeps the state before each of the newest 10 changes; a jar none of them had is let go. So an undo works offline: a jar it did not keep is fetched from where it came from, and one it can find nowhere is named with why, left out of the lock, and the undo exits 1. `ender sync` fetches those once their sources answer.
 
-An undo is a change of its own, so `ender undo` again puts back what it undid. `--to 3` steps back over the newest three changes at once. `--check` says what it would put back and from where, the jar ender kept, its source path, or a download, and changes nothing; `--json` says either for a program. A change ender noted before it began keeping what undoing takes says it cannot be undone rather than guessing. While the instance is starting or its game is open, an undo refuses and names it, as its jars are in use; `--check` still answers.
+An undo is a change of its own, so `ender undo` again puts back what it undid. `--to 3` steps back over the newest three changes at once. `--check` says what it would put back and from where, the jar ender kept, its source path, or a download, and changes nothing; `--json` says either for a program. A change ender noted before it began keeping what undoing takes says it cannot be undone rather than guessing. While the instance is starting or its game is open, an undo refuses and names it, as its jars are in use; `--check` still answers. ender web serves the check at `GET /api/instances/<name>/undo` and runs the undo as a job at `POST`.
 
 ## Accounts
 

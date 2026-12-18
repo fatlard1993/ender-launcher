@@ -231,10 +231,12 @@ export const webApi = ({
 	trust = sha256 => allowSecrets(sha256, true),
 	builds = { allow: allowHeldScripts, diff: heldScriptsDiff },
 } = {}) => {
-	const answerJson = async args => {
+	/** `answered` are the exit codes whose stdout is still the answer, as a check that found something it cannot do. */
+	const answerJson = async (args, { answered = [0] } = {}) => {
 		const { code, stdout, stderr } = await run(args);
 
-		if (code !== 0) return json({ error: saidByCommand(stderr || stdout) || `ender ${args[0]} failed` }, 502);
+		if (!answered.includes(code) || (code !== 0 && stdout.trim() === ''))
+			return json({ error: saidByCommand(stderr || stdout) || `ender ${args[0]} failed` }, 502);
 
 		try {
 			return json(JSON.parse(stdout));
@@ -578,6 +580,13 @@ export const webApi = ({
 			return answerJson(['suggest', ...mods, '--json', '--instance', name]);
 		}
 		if (verb === 'history' && method === 'GET') return answerJson(['history', '--json', '--instance', name]);
+		// What an undo of the newest change would put back, and the undo itself, which undoing again redoes
+		if (verb === 'undo' && method === 'GET') {
+			return answerJson(['undo', '--check', '--json', '--instance', name], { answered: [0, 1] });
+		}
+		if (verb === 'undo' && method === 'POST') {
+			return startJob(['undo', '--instance', name], { title: `Undoing ${name}'s newest change`, ...named });
+		}
 		if (verb === 'revisions' && method === 'GET') return answerJson(['revision', '--json', '--instance', name]);
 		if (verb === 'revision' && method === 'POST') {
 			const { revision } = await bodyOf(request);

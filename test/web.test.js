@@ -121,6 +121,29 @@ describe('ender web', () => {
 		expect(await api(request('/index.html'))).toBeUndefined();
 	});
 
+	test('answers what an undo would put back with a 200 when some jars cannot be, the result naming them, and a failure to plan as a failure', async () => {
+		const check = {
+			instance: 'family',
+			applied: false,
+			restoring: [],
+			missing: [{ key: 'modrinth:sodium', version: '0.6.0', reason: 'sodium.jar was not kept' }],
+		};
+		const answers = {
+			family: { code: 1, stdout: JSON.stringify(check), stderr: '' },
+			gone: { code: 1, stdout: '', stderr: 'xx gone has nothing to undo: no sync has changed its mods' },
+		};
+		const api = webApi({ run: async args => answers[args.at(-1)] });
+		const partial = await api(request('/api/instances/family/undo'));
+
+		expect(partial.status).toBe(200);
+		expect(await partial.json()).toEqual(check);
+
+		const nothing = await api(request('/api/instances/gone/undo'));
+
+		expect(nothing.status).toBe(502);
+		expect(await nothing.json()).toEqual({ error: 'gone has nothing to undo: no sync has changed its mods' });
+	});
+
 	test('lists, adds, switches and removes players by name, answering each change with the accounts ender then holds', async () => {
 		const ran = [];
 		const listing = { fallback: 'Player', accounts: [] };
@@ -267,6 +290,7 @@ describe('ender web', () => {
 		await startedJob(await post('/api/instances/family/add', { specs: ['gh:me/source'], build: true }));
 		expect((await post('/api/instances/family/add', { specs: ['./evil.jar'] })).status).toBe(400);
 		await startedJob(await post('/api/instances/family/update'));
+		await startedJob(await post('/api/instances/family/undo'));
 		await startedJob(await post('/api/instances/family/launch', { update: true }));
 
 		const deleted = await startedJob(await send('DELETE', '/api/instances/family'));
@@ -279,6 +303,7 @@ describe('ender web', () => {
 			['add', 'gh:me/mod', '--instance', 'family'],
 			['add', 'gh:me/source', '--build', '--instance', 'family'],
 			['update', '--instance', 'family'],
+			['undo', '--instance', 'family'],
 			['launch', 'family', '--update'],
 			['delete', 'family', '--yes'],
 		]);
@@ -901,6 +926,8 @@ describe('every line the page has ender run', () => {
 		await api(request('/api/instances/family/suggest'));
 		await send('POST', '/api/instances/family/suggest', { mods: ['github:a/b', 'codeberg:c/d'] });
 		await api(request('/api/instances/family/history'));
+		await api(request('/api/instances/family/undo'));
+		await send('POST', '/api/instances/family/undo');
 		await api(request('/api/players'));
 		await send('POST', '/api/players', { name: 'Steve' });
 		await send('POST', '/api/players/Steve/use');
@@ -923,7 +950,7 @@ describe('every line the page has ender run', () => {
 
 		const lines = [...ran, ...started];
 
-		expect(lines.length).toBe(29);
+		expect(lines.length).toBe(31);
 
 		for (const argv of lines) {
 			const line = commandLine(argv);
