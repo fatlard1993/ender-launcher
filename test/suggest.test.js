@@ -272,6 +272,14 @@ describe('ender suggest', () => {
 		expect(await instances.readSuggesting('survival')).toEqual({ asked: [50, 100] });
 	});
 
+	test('offers itself at 50 hours to an instance whose suggesting state is kept in the earlier shape', async () => {
+		const manifest = await survival(50 * HOUR);
+
+		await instances.writeSuggesting('survival', { asked: true, suggested: true });
+		expect(await offerSuggesting(manifest, {}, 50, undefined, { listing: none })).toBe(true);
+		expect(await instances.readSuggesting('survival')).toEqual({ asked: [50] });
+	});
+
 	test('offers nothing when fewer than two mods could be suggested', async () => {
 		const manifest = await survival(50 * HOUR);
 

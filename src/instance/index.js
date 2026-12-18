@@ -118,7 +118,12 @@ export const addPlayed = async (name, ms) => {
 };
 
 /** Whether ender has asked a player to suggest an instance's mods to the index, and whether they ever did. */
-export const readSuggesting = async name => readJson(suggestingPath(name), { asked: [] });
+/** Which marks of play an instance's player has been asked at to suggest its mods. An earlier shape kept no marks: none. */
+export const readSuggesting = async name => {
+	const { asked } = await readJson(suggestingPath(name), {});
+
+	return { asked: Array.isArray(asked) ? asked : [] };
+};
 
 export const writeSuggesting = async (name, state) => writeJson(suggestingPath(name), state);
 
