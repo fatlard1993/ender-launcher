@@ -13,6 +13,7 @@ Each release's notes, newest first. A release is published with its section here
 ### The sandbox
 
 - On Linux, `ender launch` runs the game in a bubblewrap sandbox: its mods can write only to the game's own folder and cannot see the rest of your home folder, so browser profiles, SSH keys and other launchers' accounts are out of their reach. `ender config sandbox`, or `ender set sandbox` for one instance, is `auto` (the default: sandboxed where bubblewrap is installed), `on` or `off`, and `--no-sandbox` skips it for one launch. When a game is not sandboxed, ender says in one line why. On macOS a `sandbox-exec` profile with the same intent is used only when the sandbox is set `on`, until it has been tried on a Mac. Server instances and Windows are not sandboxed.
+- ender writes nothing through a link in a game folder, where a mod could have made one to have ender write outside it: a pack's files, readme and servers, mods, resource packs, `options.txt` and an undo each stop and name the link to remove instead.
 
 ### Taking a change back
 
