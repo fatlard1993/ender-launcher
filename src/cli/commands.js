@@ -274,6 +274,10 @@ export const commands = {
 			json: { type: 'boolean', description: 'Print the mods to suggest, or the issue filed, as JSON' },
 			names: { type: 'boolean', description: 'Print the mods to suggest, one key a line' },
 			all: { type: 'boolean', description: `List every mod to suggest, not only the first ${SHORT}` },
+			dismiss: {
+				type: 'boolean',
+				description: 'Say not now to the ask at the hours played, so ender web stops asking',
+			},
 		},
 		run: suggestCommands.suggest,
 	},

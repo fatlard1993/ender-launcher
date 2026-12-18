@@ -94,6 +94,15 @@ describe('the mods a player can suggest', () => {
 				],
 			).map(found => found.key),
 		).toEqual(['github:z/plain', 'github:y/suggested', 'github:x/used']);
+		expect(
+			ranked(
+				['github:x/everywhere', 'github:y/rare'].map(key => entry(key)),
+				[
+					{ repo: 'x/everywhere', stars: 5, packs: 900 },
+					{ repo: 'y/rare', stars: 5, packs: 2 },
+				],
+			).map(found => found.key),
+		).toEqual(['github:y/rare', 'github:x/everywhere']);
 		expect(ranked(list).map(found => found.key)).toEqual([
 			'github:big/sodium',
 			'github:lone/gem',
@@ -269,7 +278,7 @@ describe('ender suggest', () => {
 		expect(await offer(100)).toBe(true);
 		expect(await offer(250)).toBe(false);
 		expect(notified).toHaveLength(2);
-		expect(await instances.readSuggesting('survival')).toEqual({ asked: [50, 100] });
+		expect(await instances.readSuggesting('survival')).toEqual({ asked: [50, 100], answered: [] });
 	});
 
 	test('offers itself at 50 hours to an instance whose suggesting state is kept in the earlier shape', async () => {
@@ -277,7 +286,33 @@ describe('ender suggest', () => {
 
 		await instances.writeSuggesting('survival', { asked: true, suggested: true });
 		expect(await offerSuggesting(manifest, {}, 50, undefined, { listing: none })).toBe(true);
-		expect(await instances.readSuggesting('survival')).toEqual({ asked: [50] });
+		expect(await instances.readSuggesting('survival')).toEqual({ asked: [50], answered: [] });
+	});
+
+	test("asks on ender web's card at 50 hours until the player suggests or says not now, and again at 100", async () => {
+		await survival(60 * HOUR);
+		const asks = async () => {
+			printed.mockClear();
+			await suggest({ positionals: [], flags: { instance: 'survival', json: true } }, { listing: none });
+
+			return JSON.parse(lines(printed)).ask;
+		};
+		const file = async () => ({ number: 7, url: 'https://github.com/fatlard1993/ender-index/issues/7' });
+
+		expect(await asks()).toBe(true);
+		expect(
+			await suggest({ positionals: ['sodium', 'minimap'], flags: { instance: 'survival' } }, { file, listing: none }),
+		).toBe(0);
+		expect(await asks()).toBe(false);
+
+		await instances.addPlayed('survival', 40 * HOUR);
+		expect(await asks()).toBe(true);
+		expect(await suggest({ positionals: [], flags: { instance: 'survival', dismiss: true } }, { listing: none })).toBe(
+			0,
+		);
+		expect(lines(printed)).toContain('ender will not ask about survival');
+		expect(await asks()).toBe(false);
+		expect(await instances.readSuggesting('survival')).toEqual({ asked: [], answered: [50, 100] });
 	});
 
 	test('offers nothing when fewer than two mods could be suggested', async () => {
@@ -285,6 +320,6 @@ describe('ender suggest', () => {
 
 		await instances.writeLock('survival', { mods: [entry('github:a/b')] });
 		expect(await offerSuggesting(manifest, {}, 50, undefined, { listing: none })).toBe(false);
-		expect(await instances.readSuggesting('survival')).toEqual({ asked: [] });
+		expect(await instances.readSuggesting('survival')).toEqual({ asked: [], answered: [] });
 	});
 });

@@ -78,6 +78,20 @@ export const suggest = async ({ positionals, flags }, { file = fileIndexIssue, l
 	const { list, affiliated } = await suggestableIn(manifest, listing ?? listingFor(config));
 	const played = await instances.readPlayed(manifest.name);
 	const mark = markReached(played);
+	const state = await instances.readSuggesting(manifest.name);
+	const answer = async () => {
+		if (!state.answered.includes(mark ?? 0))
+			await instances.writeSuggesting(manifest.name, { ...state, answered: [...state.answered, mark ?? 0] });
+	};
+
+	if (flags.dismiss) {
+		await answer();
+
+		if (flags.json) info(JSON.stringify({ instance: manifest.name, mark: mark ?? null, ask: false }, undefined, '\t'));
+		else done(`ender will not ask about ${manifest.name}'s mods again at ${mark ?? 0} hours`);
+
+		return 0;
+	}
 
 	if (positionals.length === 0) {
 		if (flags.json) {
@@ -87,7 +101,7 @@ export const suggest = async ({ positionals, flags }, { file = fileIndexIssue, l
 						instance: manifest.name,
 						hours: hoursOf(played),
 						mark: mark ?? null,
-						ask: ASK_AT.includes(mark),
+						ask: ASK_AT.includes(mark) && !state.answered.includes(mark),
 						short: SHORT,
 						mods: list.map(entry => entry.key),
 					},
@@ -155,11 +169,13 @@ export const suggest = async ({ positionals, flags }, { file = fileIndexIssue, l
 		return 2;
 	}
 
-	const answer = suggestionAnswer({ mods: entries, hours: mark ?? 0 });
-	const filed = await file('suggest', answer);
+	const said = suggestionAnswer({ mods: entries, hours: mark ?? 0 });
+	const filed = await file('suggest', said);
+
+	await answer();
 
 	if (flags.json) {
-		info(JSON.stringify({ answer, filed }, undefined, '\t'));
+		info(JSON.stringify({ answer: said, filed }, undefined, '\t'));
 
 		return 0;
 	}

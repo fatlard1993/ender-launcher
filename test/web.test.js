@@ -469,6 +469,11 @@ describe('ender web', () => {
 
 		expect((await post({ mods: ['github:a/b', 'gitlab:g/s/p'] })).status).toBe(200);
 		expect(ran).toEqual([['suggest', 'github:a/b', 'gitlab:g/s/p', '--json', '--instance', 'family']]);
+
+		ran.length = 0;
+		expect((await post({ dismiss: true })).status).toBe(200);
+		expect(ran).toEqual([['suggest', '--dismiss', '--json', '--instance', 'family']]);
+		expect((await post({ dismiss: 'yes' })).status).toBe(400);
 	});
 
 	test('trusts a held-back jar only by its hash, then installs it by syncing the instance the job was for', async () => {

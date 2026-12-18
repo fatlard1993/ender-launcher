@@ -564,7 +564,10 @@ export const webApi = ({
 		if (verb === 'crash' && method === 'GET') return answerJson(['crash', '--json', '--instance', name]);
 		if (verb === 'suggest' && method === 'GET') return answerJson(['suggest', '--json', '--instance', name]);
 		if (verb === 'suggest' && method === 'POST') {
-			const { mods } = await bodyOf(request);
+			const { mods, dismiss } = await bodyOf(request);
+
+			if (dismiss === true) return answerJson(['suggest', '--dismiss', '--json', '--instance', name]);
+
 			const listed = key => /^(github|codeberg|gitlab):/.test(key) && optionalKey(key);
 
 			if (!Array.isArray(mods) || mods.length < 2 || !mods.every(listed)) {

@@ -71,15 +71,16 @@ const ranks = values => {
 
 /**
  * The mods to suggest in the order a player's word helps most: first those the index can least tell go with anything,
- * last those that already go with everything. Ranked on each of three counts and ordered by the sum of the ranks, ties
+ * last those that already go with everything. Ranked on each of four counts and ordered by the sum of the ranks, ties
  * kept in the lock's order: how many other mods of the list share its owner, how many relations the index already holds
- * for it (the mods it suggests or needs, that suggest it, and that need it), and its stars.
+ * for it (the mods it suggests or needs, that suggest it, and that need it), its stars, and how many packs install it.
  */
 export const ranked = (list, listing = []) => {
 	const keys = list.map(entry => entry.key.toLowerCase());
 	const at = new Map(keys.map((key, index) => [key, index]));
 	const relations = keys.map(() => 0);
 	const stars = keys.map(() => 0);
+	const packs = keys.map(() => 0);
 
 	for (const listed of listing) {
 		const declared = [...(listed.suggests ?? []), ...(listed.needs ?? [])].map(key => key.toLowerCase());
@@ -88,6 +89,7 @@ export const ranked = (list, listing = []) => {
 		if (own !== undefined) {
 			relations[own] += declared.length + (listed.usedBy ?? 0);
 			stars[own] = listed.stars ?? 0;
+			packs[own] = listed.packs ?? 0;
 		}
 
 		for (const key of listed.suggests ?? []) {
@@ -99,7 +101,7 @@ export const ranked = (list, listing = []) => {
 
 	const owners = keys.map(ownerOf);
 	const sharing = owners.map(owner => owners.filter(other => other === owner).length - 1);
-	const scores = [sharing, relations, stars].map(ranks);
+	const scores = [sharing, relations, stars, packs].map(ranks);
 	const score = index => scores.reduce((sum, ranking) => sum + ranking[index], 0);
 
 	return [...list.keys()].toSorted((a, b) => score(a) - score(b) || a - b).map(index => list[index]);
