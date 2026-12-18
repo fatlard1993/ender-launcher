@@ -48,7 +48,7 @@ An instance starts once at a time. A second `ender launch` while the first is st
 
 ## The sandbox
 
-On Linux the game runs inside a [bubblewrap](https://github.com/containers/bubblewrap) sandbox, so a malicious mod that got past `ender scan` still cannot reach what matters outside the game. Inside it the game sees:
+On Linux the game runs inside a [bubblewrap](https://github.com/containers/bubblewrap) sandbox, so a malicious mod that got past `ender scan` cannot read or change the rest of your home folder directly. It is not a wall around everything: what it leaves open is below. Inside it the game sees:
 
 - its own game folder, the only place it can write, and the skins the game caches
 - ender's libraries, game versions, assets and Java, read only, and a natives folder of the instance's own, so nothing a mod unpacks there reaches another instance
@@ -67,9 +67,9 @@ The rest of your home folder is an empty one that is gone when the game closes: 
 
 The setting is `auto`, `on` or `off`, on an instance with `ender set sandbox` and for every instance with `ender config sandbox`; an instance's own wins. `auto`, the default, sandboxes wherever a sandbox can be made: ender first starts the same sandbox with nothing in it, and where bubblewrap is missing or the system will not let it make one, the game launches without, and the line says why and how to install it. `on` launches only sandboxed, and where no sandbox can be made it says why and does not launch. `off` launches without, and turning it off lists what any mod in the instance could then reach. If a sandboxed game crashes, ender says so beside the crash, and `ender launch --no-sandbox` runs it once without, to see whether the sandbox is why.
 
-What the sandbox does not do: a mod still has the network, and the account the game plays as, whose token the game is started with. Under X11 any program on the display can read its keystrokes, the game included; Wayland keeps windows apart. A server instance runs without one.
+What the sandbox does not do: a mod still has the network, and the account the game plays as, whose token the game is started with. It also has the X11 display, which the game draws through: under X11 any program on the display, a mod included, can read the keys typed into every other window and type into them, a terminal among them, and what it types there runs outside the sandbox, as you. On a Wayland session the game is still given XWayland's display, so this reaches the programs that run through XWayland, though not the ones that draw on Wayland directly. A server instance runs without one.
 
-On macOS ender has a `sandbox-exec` profile with the same intent, which denies the game the home folder but for its own folder and what ender keeps for it; it is used only when the sandbox is set `on`, until it is seen to start the game on a Mac. On Windows there is no sandbox yet: an AppContainer takes a helper program ender does not have, and the launch line says so.
+On macOS ender has a `sandbox-exec` profile with the same intent, which denies the game the home folder but for its own folder and what ender keeps for it; it is used only when the sandbox is set `on`, until it is seen to start the game on a Mac. It allows everything else, so it does not stop a mod running other programs, such as `open` or `osascript`, which act outside it, and it leaves the version's natives folder writable, which every instance on that Minecraft version loads from: a Mac has no folder of the instance's own to put in its place. On Windows there is no sandbox yet: an AppContainer takes a helper program ender does not have, and the launch line says so.
 
 `ender install` downloads everything an instance needs without launching it. For scripts, `ender ls --names` and `ender account --names` print bare names, one per line, and `ender ls`, `ender info` and `ender account` take `--json`.
 
