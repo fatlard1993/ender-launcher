@@ -1139,6 +1139,30 @@ describe('issues on the index', () => {
 		expect(asked.some(line => line.startsWith('POST'))).toBe(false);
 		expect((await fileIndexIssue('release', 'github:a/b', { configured: 'token', fetcher })).number).toBe(9);
 	});
+
+	test('a List a mod issue the index answered and closed is filed again, so a listed mod has its new release read; an open one is not', async () => {
+		const { fileIndexIssue } = await import('../src/indexIssues');
+		let state = 'closed';
+		const fetcher = async (url, init = {}) => {
+			if (url.endsWith('/user')) return Response.json({ login: 'me' });
+			if (init.method !== 'POST')
+				return Response.json([
+					{ number: 3, state, title: 'List a mod', body: '### Mod\n\ngithub:a/b', html_url: 'https://github.com/x/3' },
+				]);
+
+			return Response.json({ number: 9, html_url: 'https://github.com/x/9' }, { status: 201 });
+		};
+
+		expect(await fileIndexIssue('mod', 'github:a/b', { configured: 'token', fetcher })).toEqual({
+			number: 9,
+			url: 'https://github.com/x/9',
+		});
+		state = 'open';
+		expect(await fileIndexIssue('mod', 'github:a/b', { configured: 'token', fetcher })).toMatchObject({
+			number: 3,
+			before: true,
+		});
+	});
 });
 
 describe('publishing a gist', () => {

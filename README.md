@@ -28,7 +28,7 @@ Players see who they are supporting:
 - When you close the game after 10 hours in an instance, and again at 50, 100 and later, ender says how many authors of its mods take support. The instance's card in `ender web` names them.
 - At 50 and 100 hours, ender offers `ender suggest`: it lists the mods you play together whose authors have not said they go together, least known first, and you can tell other players, through the index, which of them really complement each other. Only the mods you pick are sent, with the hours you had played, as your GitHub account. You can run it any time, not only when asked.
 - `ender share` sends your screenshot, and the story behind it, to the pages of the mods it shows.
-- An author runs `ender submit gh:owner/repo` to have the index list a mod within minutes.
+- An author runs `ender submit gh:owner/repo` to have the index list a mod within minutes, or read a listed mod's new release within minutes rather than at its next hourly crawl.
 
 Modrinth and CurseForge mods install too, as `mr:` and `cf:`. Many popular mods put their jars only there, so most packs mix sources. About three in five mods in the index are read from the jars on their releases. The rest have only their source, and ender builds one only when you allow it.
 

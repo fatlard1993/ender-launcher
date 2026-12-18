@@ -255,7 +255,7 @@ export const commands = {
 		run: modCommands.sync,
 	},
 	submit: {
-		summary: 'Ask the index to list a mod now, as your GitHub account; it is listed within minutes',
+		summary: "Ask the index to list a mod, or read a listed mod's new release, now, as your GitHub account",
 		usage: 'ender submit <gh:owner/repo | cb:owner/repo | gl:group/project | link>',
 		flags: { json: { type: 'boolean', description: "Print the issue's number and link as JSON" } },
 		run: modCommands.submit,

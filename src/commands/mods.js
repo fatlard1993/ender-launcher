@@ -1206,8 +1206,9 @@ export const support = async ({ flags }) => {
 };
 
 /**
- * Ask the index to list a mod now, rather than when its discovery finds it, as the GitHub account ender signs in with:
- * the index crawls it within minutes and answers on the issue.
+ * Ask the index to list a mod now, rather than when its discovery finds it, or to read a listed mod's new release now,
+ * rather than at its next hourly crawl, as the GitHub account ender signs in with: the index crawls it within minutes
+ * and answers on the issue.
  */
 export const submit = async ({ positionals, flags }, { file = fileIndexIssue } = {}) => {
 	const [named] = positionals;
@@ -1233,8 +1234,8 @@ export const submit = async ({ positionals, flags }, { file = fileIndexIssue } =
 
 	done(
 		filed.before
-			? `Asked the index to list ${link} before: ${filed.url}`
-			: `Asked the index to list ${link}: ${filed.url}. It is crawled within a few minutes, and the issue says it is listed or why not`,
+			? `Asked the index about ${link} already, and it has not answered yet: ${filed.url}`
+			: `Asked the index to list ${link}, or read its new release if it lists it already: ${filed.url}. It is crawled within a few minutes, and the issue says what it read or why not`,
 	);
 
 	return 0;

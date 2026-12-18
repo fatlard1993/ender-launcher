@@ -6,13 +6,14 @@ export const INDEX_REPOSITORY = 'fatlard1993/ender-index';
 /**
  * The issues ender files on the index for a player, each as its issue form would: the form's title, its labels, and
  * the heading its one field answers under. GitHub drops the labels of an issue opened through its API by anyone who
- * cannot triage the repository, so the index's workflows know these by title as well.
+ * cannot triage the repository, so the index's workflows know these by title as well. One `repeatable` is asked again
+ * once the index has answered and closed it: a List a mod issue for a mod it lists reads its new release.
  */
 export const INDEX_ISSUES = {
 	fund: { title: "I would pay this mod's author", labels: ['interest', 'fund'], heading: 'Mod' },
 	release: { title: 'I want a built release of this mod', labels: ['interest', 'release'], heading: 'Mod' },
 	pack: { title: 'List a pack', labels: ['pack'], heading: 'Pack' },
-	mod: { title: 'List a mod', labels: ['mod'], heading: 'Mod' },
+	mod: { title: 'List a mod', labels: ['mod'], heading: 'Mod', repeatable: true },
 	crash: { title: 'My game crashed with this mod', labels: ['crash'] },
 	suggest: { title: 'These mods go well together', labels: ['suggest'] },
 };
@@ -96,7 +97,7 @@ export const crashOf = body => {
 	return { rule, mods, game: section('Game') ?? '' };
 };
 
-/** The issue this account opened before with the same title and answer, open or closed, or undefined. */
+/** The issue this account opened before with the same title and answer, or undefined; a repeatable one only while open. */
 const openedBefore = async (kind, answer, { fetcher, configured }) => {
 	const login = await signedInAs({ fetcher, configured });
 	const response = await fetcher(
@@ -107,8 +108,11 @@ const openedBefore = async (kind, answer, { fetcher, configured }) => {
 	if (!response.ok) return refused(response, 'list the issues it opened on the index', 'read issues');
 
 	const body = issueBody(kind, answer).trim();
+	const { title, repeatable } = INDEX_ISSUES[kind];
 
-	return (await response.json()).find(issue => issue.title === INDEX_ISSUES[kind].title && issue.body?.trim() === body);
+	return (await response.json()).find(
+		issue => issue.title === title && issue.body?.trim() === body && (!repeatable || issue.state === 'open'),
+	);
 };
 
 /**
