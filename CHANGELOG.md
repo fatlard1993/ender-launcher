@@ -7,7 +7,7 @@ Each release's notes, newest first. A release is published with its section here
 ### Sign-ins and tokens
 
 - ender keeps Microsoft sign-ins and its GitHub token in the system's credential store: the Keychain on macOS, the Credential Manager on Windows, the Secret Service on Linux. Where there is none, they stay in ender's own files, readable only by you, and ender says so once. An older ender cannot read a sign-in the store holds, so going back to one means signing in again.
-- No token reaches what ender writes or prints, or what the game is handed: the game's output and launch log, `--dry-run`, `ender crash` and `--share`, errors in the terminal and in `ender web`, the JVM's crash files, and the game's environment. `ender launch --dry-run` printed a Microsoft account's live access token before.
+- No token reaches what ender writes or prints, or the game's environment: the game's output and launch log, `--dry-run`, `ender crash` and `--share`, errors in the terminal and in `ender web`, and the JVM's crash files. The game is still started with the account's access token, which it needs to join a server. `ender launch --dry-run` printed a Microsoft account's live access token before.
 - Scanner 4: a jar naming another launcher's accounts (Lunar Client's, Feather's, Prism's, PolyMC's, MultiMC's, the Modrinth App's, TLauncher's or ender's own) is held back until you allow it, as one naming Discord's or a browser's logins already was.
 
 ### The sandbox
