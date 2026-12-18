@@ -17,17 +17,10 @@ import { newestAsset } from '../mods/github';
 import { step } from '../out';
 import { paths } from '../paths';
 import { writeZip } from '../zipWriter';
+import { REPOSITORY, gistOf } from '../packSpec';
 import { parseModSpec, refineModSpec } from './context';
 
-/** A repository named as `gh:owner/repo`. */
-/** A pack's repository on GitHub, neither part dots alone, which would climb out of the address it is put in. */
-export const REPOSITORY = /^(?:gh:|github:)((?!\.+\/)[\w.-]+\/(?!\.+$)[\w.-]+)$/;
-
-/** A gist by `gist:id`, `gist:owner/id`, or any of its links: its page, or a raw file at any revision. */
-const GIST =
-	/^(?:gist:(?:[\w-]+\/)?|https:\/\/gist\.github(?:usercontent)?\.com\/(?:[\w-]+\/)?)([\da-f]{20,40})(?:[/?#].*)?$/i;
-
-export const gistOf = target => target.match(GIST)?.[1]?.toLowerCase();
+export { REPOSITORY, gistOf };
 
 /**
  * Where a pack is read from again to update an instance made from it: a gist by its id, whose newest revision is read

@@ -40,6 +40,7 @@ Each release's notes, newest first. A release is published with its section here
 ### Packs
 
 - A gist pack's README.md comes with it, laid into the game folder at import and at every update, and taken back when the pack drops it.
+- `ender export --gist` prints the pack's invite link under the line that installs it: a page on the index that tells someone new what ender is, lists the pack's mods, and offers ender's download for their system and that line to copy. `--json` and `ender web` answer it as `invite`.
 
 ### Links and installing
 

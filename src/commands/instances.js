@@ -730,6 +730,9 @@ export const exportPack = async ({ positionals, flags }) => {
 			`${published.updated ? 'Updated' : 'Published'} ${manifest.name} as a pack of ${plural(pack.mods.length, 'mod')}: ${published.url}`,
 		);
 		info(paint.dim(`  ${published.line}   installs it anywhere`));
+		if (published.invite) {
+			info(paint.dim(`  ${published.invite}   invites someone new: what ender is, its download, and that line`));
+		}
 
 		if (listing?.before) info(paint.dim(`  ${listing.url}   asked the index to list it before`));
 		else if (listing) info(paint.dim(`  ${listing.url}   asks the index to list it, which takes a few minutes`));

@@ -1,6 +1,7 @@
 import { readConfig } from './config';
 import { ENDER_PACK } from './instance/enderPack';
 import { token } from './mods/github';
+import { inviteLink, packSpecOf } from './packSpec';
 
 const SCOPE_HINT = '; the token needs the gist scope';
 
@@ -43,7 +44,15 @@ export const publishPack = async (pack, { id, fetcher = fetch, configured } = {}
 
 	const { id: published, html_url: url } = await response.json();
 
-	return { id: published, url, line: `ender import gist:${published}`, updated };
+	const spec = packSpecOf(`gist:${published}`);
+
+	return {
+		id: published,
+		url,
+		line: `ender import gist:${published}`,
+		...(spec ? { invite: inviteLink(spec) } : {}),
+		updated,
+	};
 };
 
 /** GitHub's answer when it would not take the gist, and what a token without the gist scope needs. */

@@ -15,6 +15,7 @@
 		"./icon.svg": "./assets/ender.svg",
 		"./indexIssues": "./src/indexIssues.js",
 		"./metadata": "./src/mods/metadata.js",
+		"./packSpec": "./src/packSpec.js",
 		"./packwiz": "./src/instance/packwiz.js",
 		"./played": "./src/played.js",
 		"./review": "./src/review.js",

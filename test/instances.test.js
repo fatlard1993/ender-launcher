@@ -357,6 +357,39 @@ test('export refuses a gist flag given without --gist, rather than ignoring it',
 	await expect(exportPack({ positionals: ['shared'], flags: { new: true } })).rejects.toThrow('--new goes with --gist');
 });
 
+test('export --gist prints the invite link beside the line that installs it, each a line of its own', async () => {
+	const { exportPack } = await import('../src/commands/instances');
+	const id = 'aa5e1f0c9b2d4e6f8a1b3c5d7e9f0a2b';
+	const token = process.env.GITHUB_TOKEN;
+	const fetched = spyOn(globalThis, 'fetch').mockImplementation(async () =>
+		Response.json({ id, html_url: `https://gist.github.com/${id}` }, { status: 201 }),
+	);
+	const printed = [];
+	const logged = spyOn(console, 'log').mockImplementation((...args) => printed.push(args.join(' ')));
+
+	process.env.GITHUB_TOKEN = 'token';
+	await instances.create('shared');
+
+	try {
+		await exportPack({ positionals: ['shared'], flags: { gist: true } });
+	} finally {
+		fetched.mockRestore();
+		logged.mockRestore();
+		if (token === undefined) delete process.env.GITHUB_TOKEN;
+		else process.env.GITHUB_TOKEN = token;
+	}
+
+	const lines = printed.join('\n').split('\n');
+
+	expect(lines).toContain(`  ender import gist:${id}   installs it anywhere`);
+	expect(lines).toContain(
+		`  https://fatlard1993.github.io/ender-index/join?pack=gist:${id}   invites someone new: what ender is, its download, and that line`,
+	);
+	expect(lines.findIndex(line => line.includes('/join?pack='))).toBe(
+		lines.findIndex(line => line.includes('installs it anywhere')) + 1,
+	);
+});
+
 test('deleting takes a name, and never the active instance for being in hand', async () => {
 	const { remove } = await import('../src/commands/instances');
 	const { updateConfig } = await import('../src/config');

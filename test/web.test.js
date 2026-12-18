@@ -1193,6 +1193,8 @@ describe('issues on the index', () => {
 });
 
 describe('publishing a gist', () => {
+	const GIST_ID = 'aa5e1f0c9b2d4e6f8a1b3c5d7e9f0a2b';
+
 	test('a secret gist holding ender.pack.json, under the account ender signs in with', async () => {
 		const { publishPack } = await import('../src/gist');
 		let asked;
@@ -1203,7 +1205,7 @@ describe('publishing a gist', () => {
 				fetcher: async (url, init) => {
 					asked = { url, ...init, body: JSON.parse(init.body) };
 
-					return Response.json({ id: 'abc', html_url: 'https://gist.github.com/abc' }, { status: 201 });
+					return Response.json({ id: GIST_ID, html_url: `https://gist.github.com/${GIST_ID}` }, { status: 201 });
 				},
 			},
 		);
@@ -1213,9 +1215,10 @@ describe('publishing a gist', () => {
 		expect(asked.body.public).toBe(false);
 		expect(JSON.parse(asked.body.files['ender.pack.json'].content).name).toBe('family');
 		expect(result).toEqual({
-			id: 'abc',
-			url: 'https://gist.github.com/abc',
-			line: 'ender import gist:abc',
+			id: GIST_ID,
+			url: `https://gist.github.com/${GIST_ID}`,
+			line: `ender import gist:${GIST_ID}`,
+			invite: `https://fatlard1993.github.io/ender-index/join?pack=gist:${GIST_ID}`,
 			updated: false,
 		});
 	});
