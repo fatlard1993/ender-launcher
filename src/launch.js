@@ -1,4 +1,4 @@
-import { readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises';
+import { lstat, readFile, readdir, realpath, writeFile } from 'node:fs/promises';
 import { delimiter, dirname, join } from 'node:path';
 
 import { version } from '../package.json';
@@ -268,11 +268,15 @@ export const scrubJvmCrashes = async (gameDir, since, secrets) => {
 const jvmCrashesSince = async (gameDir, since) => {
 	const names = (await readdir(gameDir).catch(() => [])).filter(name => /^hs_err_pid\d+\.log$/.test(name));
 	const files = await Promise.all(
-		names.map(async name => ({ path: join(gameDir, name), at: (await stat(join(gameDir, name))).mtimeMs })),
+		names.map(async name => {
+			const stats = await lstat(join(gameDir, name));
+
+			return { path: join(gameDir, name), regular: stats.isFile(), at: stats.mtimeMs };
+		}),
 	);
 
 	return files
-		.filter(file => file.at >= since)
+		.filter(file => file.regular && file.at >= since)
 		.sort((a, b) => b.at - a.at)
 		.map(file => file.path);
 };
@@ -299,12 +303,17 @@ const leftBehind = async (gameDir, started) => {
 /** The crash report the game wrote since `since`, the newest if several; undefined when it wrote none. */
 export const crashReportSince = async (gameDir, since) => {
 	const directory = join(gameDir, 'crash-reports');
-	const names = await readdir(directory).catch(() => []);
+	const linked = (await lstat(directory).catch(() => undefined))?.isSymbolicLink();
+	const names = linked ? [] : await readdir(directory).catch(() => []);
 	const reports = await Promise.all(
-		names.map(async name => ({ path: join(directory, name), at: (await stat(join(directory, name))).mtimeMs })),
+		names.map(async name => {
+			const stats = await lstat(join(directory, name));
+
+			return { path: join(directory, name), regular: stats.isFile(), at: stats.mtimeMs };
+		}),
 	);
 
-	return reports.filter(report => report.at >= since).sort((a, b) => b.at - a.at)[0]?.path;
+	return reports.filter(report => report.regular && report.at >= since).sort((a, b) => b.at - a.at)[0]?.path;
 };
 
 const whereToLook = ending => {

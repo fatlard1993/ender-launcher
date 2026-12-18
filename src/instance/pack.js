@@ -2,6 +2,7 @@ import { mkdir, rm } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, normalize, relative } from 'node:path';
 
 import { extractArchive, listEntries, readEntry, readEntryJson } from '../archive';
+import { refuseLinks } from '../gameFolder';
 import { kindOfPath } from '../mods/assets';
 import { versionsByHash } from '../mods/modrinth';
 import { sayIfNewer } from '../format';
@@ -455,6 +456,8 @@ export const updateOverrides = async (path, pack, gameDir, recorded = {}) => {
 				throw new Error(`Archive entry escapes its directory: ${name}`);
 			}
 
+			await refuseLinks(gameDir, destination);
+
 			const bytes = await readEntry(path, name);
 			const offered = sha256(bytes);
 			const file = Bun.file(destination);
@@ -509,6 +512,8 @@ export const layReadme = async (path, gameDir, { laid = false } = {}) => {
 	const beside = readmeBeside(path);
 	const source = beside && Bun.file(beside);
 	const destination = join(gameDir, 'README.md');
+
+	await refuseLinks(gameDir, destination);
 
 	if (source && (await source.exists())) {
 		const text = await source.text();

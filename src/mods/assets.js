@@ -2,6 +2,7 @@ import { unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { ensureFile } from '../download';
+import { refuseLinks } from '../gameFolder';
 import { detail, plural, step, warn } from '../out';
 import { entryKey, resolveEntry } from './index';
 
@@ -26,6 +27,8 @@ const OPTIONS_PACKS = /^resourcePacks:(.*)$/m;
  */
 export const enableResourcePacks = async (gameDir, filenames) => {
 	if (filenames.length === 0) return;
+
+	await refuseLinks(gameDir, join(gameDir, 'options.txt'));
 
 	const file = Bun.file(join(gameDir, 'options.txt'));
 	const text = (await file.exists()) ? await file.text() : '';
@@ -54,7 +57,11 @@ export const enableResourcePacks = async (gameDir, filenames) => {
 export const chooseShaderPack = async (gameDir, filename) => {
 	const file = Bun.file(join(gameDir, 'config', 'iris.properties'));
 
-	if (filename === undefined || (await file.exists())) return;
+	if (filename === undefined) return;
+
+	await refuseLinks(gameDir, join(gameDir, 'config', 'iris.properties'));
+
+	if (await file.exists()) return;
 
 	await Bun.write(file, `shaderPack=${filename}\nenableShaders=true\n`);
 };
@@ -75,6 +82,8 @@ export const syncAssets = async ({ manifest, lock, context, resolve = resolveEnt
 		const previous = lock?.assets?.[kind] ?? [];
 		const known = new Set(previous.map(item => item.filename));
 		const now = [];
+
+		if ((manifest[kind] ?? []).length > 0 || previous.length > 0) await refuseLinks(manifest.gameDir, directory);
 
 		for (const entry of manifest[kind] ?? []) {
 			try {

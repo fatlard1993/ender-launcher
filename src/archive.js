@@ -2,6 +2,8 @@ import { inflateRawSync } from 'node:zlib';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, normalize, relative } from 'node:path';
 
+import { refuseLinks } from './gameFolder';
+
 const END_OF_CENTRAL_DIRECTORY = 0x06_05_4b_50;
 
 const CENTRAL_ENTRY = 0x02_01_4b_50;
@@ -165,6 +167,7 @@ export const extractArchive = async (
 			throw new Error(`Archive entry escapes its directory: ${entry.name}`);
 		}
 
+		await refuseLinks(targetDirectory, destination);
 		await mkdir(dirname(destination), { recursive: true });
 		await writeFile(destination, contentOf(buffer, entry));
 

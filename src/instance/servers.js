@@ -1,5 +1,7 @@
 import { join } from 'node:path';
 
+import { refuseLinks } from '../gameFolder';
+
 /**
  * The game's multiplayer list, servers.dat: uncompressed big-endian NBT, a root compound holding a list `servers` of
  * compounds, each a `name` and an `ip` among whatever else the game keeps. Read and written whole, so tags this does
@@ -202,6 +204,8 @@ const sameAddress = (a, b) =>
  */
 export const placeServers = async (gameDir, wanted, { before = [] } = {}) => {
 	if (wanted.length === 0 && before.length === 0) return { added: [], removed: [] };
+
+	await refuseLinks(gameDir, join(gameDir, 'servers.dat'));
 
 	const file = Bun.file(join(gameDir, 'servers.dat'));
 	const root = (await file.exists()) ? decode(new Uint8Array(await file.arrayBuffer())) : [];

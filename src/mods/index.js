@@ -2,6 +2,7 @@ import { mkdir, readdir, realpath, rename, unlink } from 'node:fs/promises';
 import { basename, dirname, join, resolve as resolvePath } from 'node:path';
 
 import { checksumOf, checksumText, ensureFile, pool } from '../download';
+import { refuseLinks } from '../gameFolder';
 import { version as enderVersion } from '../../package.json';
 import { readJson, writeJson } from '../json';
 import { detail, fail, info, paint, plural, progress, step, warn } from '../out';
@@ -230,6 +231,8 @@ const samePlace = async (a, b) =>
 
 const install = async (resolution, modsDir) => {
 	const path = join(modsDir, resolution.file.filename);
+
+	await refuseLinks(dirname(modsDir), path);
 
 	if (resolution.file.localPath) {
 		// A jar declared from inside mods/ itself is already in place; written onto itself it would be emptied.
@@ -512,6 +515,9 @@ export const syncMods = async ({
 	scanCache,
 	clientOnlyCache,
 }) => {
+	await refuseLinks(dirname(modsDir), modsDir);
+	await refuseLinks(dirname(modsDir), displacedDir(modsDir));
+
 	const serving = context.side === 'server';
 	const clientOnlyKnown = serving && clientOnlyCache ? new Set(await readJson(clientOnlyCache, [])) : new Set();
 	const leftForClients = [];

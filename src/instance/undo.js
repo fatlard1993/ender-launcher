@@ -1,6 +1,7 @@
 import { copyFile, link, mkdir, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { refuseLinks } from '../gameFolder';
 import { checksumOf, ensureFile, isIntact } from '../download';
 import { readJson, writeJson } from '../json';
 import { entryKey } from '../mods';
@@ -270,6 +271,7 @@ export const applyUndo = async (manifest, lock, plan, { cause = 'ender undo', on
 	const target = new Map(plan.state.lock.mods.map(mod => [mod.key, mod]));
 	const wanted = new Set(plan.state.lock.mods.map(mod => mod.filename));
 
+	await refuseLinks(manifest.gameDir, modsDir);
 	await mkdir(modsDir, { recursive: true });
 	await keepJars(name, lock.mods, modsDir);
 
