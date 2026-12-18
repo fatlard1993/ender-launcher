@@ -1,6 +1,6 @@
 import { accounts } from '../auth';
 import { DEFAULT_PLAYER } from '../auth/adopt';
-import { readConfig, updateConfig } from '../config';
+import { githubTokenPlace, readConfig, updateConfig } from '../config';
 import { installations, managedRuntimes } from '../java';
 import { installRuntime, isInstalled, publishedRuntimes, runtimeBinary } from '../runtime';
 import { done, info, paint, warn } from '../out';
@@ -8,6 +8,16 @@ import { done, info, paint, warn } from '../out';
 const NUMERIC = new Set(['memory.min', 'memory.max']);
 
 const BOOLEAN = new Set(['manageJava', 'prerelease', 'upgradeOnLaunch', 'reviewUpdates', 'shareCrashes']);
+
+/** Settings that sign in as someone, which ender says where it keeps rather than printing. */
+const SECRET = new Set(['githubToken']);
+
+const shown = async (key, value) => {
+	if (value === undefined) return paint.dim('unset');
+	if (SECRET.has(key)) return `kept in ${await githubTokenPlace()}`;
+
+	return JSON.stringify(value);
+};
 
 /** Who plays is an account now; a username set the old way becomes the offline account of that name, and is used. */
 const playAs = async ([name]) => {
@@ -33,7 +43,7 @@ export const config = async ({ positionals }) => {
 
 	if (key === undefined) {
 		for (const [name, value] of Object.entries(current)) {
-			info(`  ${name.padEnd(16)} ${value === undefined ? paint.dim('unset') : JSON.stringify(value)}`);
+			info(`  ${name.padEnd(16)} ${await shown(name, value)}`);
 		}
 
 		return 0;
@@ -52,7 +62,7 @@ export const config = async ({ positionals }) => {
 	if (rest.length === 0) {
 		const value = tail ? current[head]?.[tail] : current[key];
 
-		info(value === undefined ? paint.dim('unset') : JSON.stringify(value));
+		info(await shown(key, value));
 
 		return 0;
 	}
@@ -82,7 +92,7 @@ export const config = async ({ positionals }) => {
 
 	await updateConfig(tail ? { [head]: { ...current[head], [tail]: value } } : { [key]: value });
 
-	done(`${key} = ${value}`);
+	done(SECRET.has(key) ? `${key} ${await shown(key, value)}` : `${key} = ${value}`);
 
 	return 0;
 };

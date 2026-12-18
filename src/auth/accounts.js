@@ -1,8 +1,9 @@
 import { chmod } from 'node:fs/promises';
 
 import { readJson, writeJson } from '../json';
-import { detail } from '../out';
+import { detail, warn } from '../out';
 import { paths } from '../paths';
+import { STORE_NAME, forgetSecret, keepSecret, readSecret, storeProblem } from '../secrets';
 import { offlineProfile, offlineUuid } from './offline';
 import { CLIENT_ID, fetchProfile, refresh, signIn, toMinecraft } from './microsoft';
 
@@ -18,15 +19,97 @@ const accountsPath = () => paths.accounts;
  */
 const FRESH_FOR = 23 * 60 * 60_000;
 
-export const readAccounts = async () => readJson(accountsPath(), { active: undefined, accounts: {} });
+/** What signs in as a Microsoft account, kept in the system's credential store rather than in accounts.json. */
+const TOKENS = ['refreshToken', 'token'];
 
+const holdsTokens = account => TOKENS.some(field => account[field] !== undefined);
+
+const secretOf = name => `Microsoft sign in for ${name}`;
+
+/** An account as accounts.json keeps it once its tokens are in the store: everything else, and where they are. */
+const withoutTokens = account =>
+	Object.fromEntries([
+		...Object.entries(account).filter(([field]) => !TOKENS.includes(field)),
+		['credentials', 'store'],
+	]);
+
+/** An account as accounts.json keeps it when there is no store to hold its tokens. */
+const withTokens = account => Object.fromEntries(Object.entries(account).filter(([field]) => field !== 'credentials'));
+
+/**
+ * Writes accounts, each one's tokens into the system's credential store when it takes them and in the file, readable
+ * only by its owner, when it cannot: then ender says why, once, until the reason changes. An account read without its
+ * tokens keeps its place in the store as it was.
+ */
 export const writeAccounts = async store => {
-	await writeJson(accountsPath(), store);
+	const accounts = {};
+	let problem;
 
-	// Refresh tokens are account credentials; nobody else on the machine needs to read them.
+	for (const [name, account] of Object.entries(store.accounts)) {
+		if (!holdsTokens(account)) {
+			accounts[name] = account;
+
+			continue;
+		}
+
+		problem ??= await keepSecret(
+			secretOf(name),
+			JSON.stringify(Object.fromEntries(TOKENS.map(field => [field, account[field]]))),
+		);
+		accounts[name] = problem ? withTokens(account) : withoutTokens(account);
+	}
+
+	const { keptInFileBecause, ...rest } = store;
+
+	if (problem && problem !== keptInFileBecause) {
+		warn(
+			`ender keeps its Microsoft sign ins in ${accountsPath()}, readable only by you, because ${STORE_NAME} could not keep them: ${problem}`,
+		);
+	}
+
+	await writeJson(accountsPath(), { ...rest, ...(problem ? { keptInFileBecause: problem } : {}), accounts });
+
+	// What is left in the file is account credentials when there is no store; nobody else on the machine needs them.
 	await chmod(accountsPath(), 0o600).catch(() => {});
 
 	return store;
+};
+
+/** Accounts as accounts.json keeps them; tokens found in the file are moved into the store, when there is one. */
+export const readAccounts = async () => {
+	const store = await readJson(accountsPath(), { active: undefined, accounts: {} });
+
+	if (!Object.values(store.accounts).some(holdsTokens)) return store;
+
+	const problem = await storeProblem();
+
+	if (problem === undefined || problem !== store.keptInFileBecause) await writeAccounts(store);
+
+	return store;
+};
+
+/** Where Microsoft sign ins are kept: `store`, `file` with why, or `none` when no account has one. */
+export const credentialsPlace = async () => {
+	const { accounts, keptInFileBecause } = await readAccounts();
+	const microsoft = Object.values(accounts).filter(account => kindOf(account) === 'microsoft');
+
+	if (microsoft.length === 0) return { in: 'none' };
+	if (microsoft.some(holdsTokens)) return { in: 'file', path: accountsPath(), why: keptInFileBecause };
+
+	return { in: 'store', store: STORE_NAME };
+};
+
+/** Gives an account the tokens the store keeps for it; throws naming the account, the store and why when it cannot. */
+const withStoredTokens = async account => {
+	if (holdsTokens(account) || account.credentials !== 'store') return account;
+
+	const kept = await readSecret(secretOf(account.name)).catch(error => {
+		throw new Error(
+			`${account.name}'s sign in is kept in ${STORE_NAME}, and could not be read (${error.message}); "ender account add" signs ${account.name} in again`,
+		);
+	});
+
+	return Object.assign(account, JSON.parse(kept));
 };
 
 export const list = async () => {
@@ -111,9 +194,17 @@ export const assertExists = async name => {
 export const remove = async name => {
 	const store = await readAccounts();
 
-	if (store.accounts[name] === undefined) throw new Error(`No account named "${name}"`);
+	const account = store.accounts[name];
+
+	if (account === undefined) throw new Error(`No account named "${name}"`);
 
 	delete store.accounts[name];
+
+	if (account.credentials === 'store') {
+		await forgetSecret(secretOf(name)).catch(error =>
+			warn(`${name}'s sign in was left in ${STORE_NAME}, which would not forget it: ${error.message}`),
+		);
+	}
 
 	if (store.active === name) store.active = Object.keys(store.accounts)[0];
 
@@ -203,6 +294,8 @@ export const resolveAccount = async wanted => {
 
 	// An offline identity has nothing to renew; it is a name and the uuid that follows from it.
 	if (kindOf(account) === 'offline') return account;
+
+	await withStoredTokens(account);
 
 	if (account.expiresAt > Date.now() + FRESH_FOR) return account;
 

@@ -4,6 +4,7 @@ import { accounts } from '../auth';
 import { DEFAULT_PLAYER } from '../auth/adopt';
 import * as instances from '../instance';
 import { done, info, paint, plural, warn } from '../out';
+import { STORE_NAME } from '../secrets';
 import { targetInstance } from './context';
 
 export const ls = async ({ flags = {} } = {}) => {
@@ -166,6 +167,15 @@ export const status = async () => {
 	info(
 		`  active      ${active ? `${active.name} ${paint.dim(`(${active.kind})`)}` : paint.dim(`none, launches offline as ${DEFAULT_PLAYER}`)}`,
 	);
+
+	const place = await accounts.credentialsPlace();
+
+	if (place.in === 'store') info(`  sign ins    kept in ${place.store}`);
+	if (place.in === 'file') {
+		info(
+			`  sign ins    kept in ${place.path}, readable only by you${place.why ? `: ${STORE_NAME} could not keep them, ${place.why}` : ''}`,
+		);
+	}
 
 	return 0;
 };

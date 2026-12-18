@@ -314,7 +314,7 @@ describe('accounts Prism signed in', () => {
 		const { active, accounts: stored } = await accounts.readAccounts();
 
 		expect(active).toBe('Ben');
-		expect(stored.Ben).toMatchObject({ kind: 'microsoft', clientId: CLIENT_ID, refreshToken: 'ender-refresh' });
+		expect(stored.Ben).toMatchObject({ kind: 'microsoft', clientId: CLIENT_ID, credentials: 'store' });
 		expect(JSON.stringify(stored)).not.toContain('prism');
 	});
 
