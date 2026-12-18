@@ -90,7 +90,8 @@ export const launchLogFor = async (name, started) => {
 };
 
 /** The mods an instance had when its game last closed on its own, to say what changed before a crash. */
-export const readLastGood = name => readJson(lastGoodPath(name), undefined);
+/** The lock of the newest launch that closed on its own; undefined for an instance none has. */
+export const readLastGood = async name => (await readJson(lastGoodPath(name), null)) ?? undefined;
 
 export const writeLastGood = (name, lock, at = new Date()) =>
 	writeJson(lastGoodPath(name), {

@@ -224,6 +224,30 @@ describe('reading why it crashed', () => {
 	});
 });
 
+describe('a crash before any launch closed on its own', () => {
+	test('is read, with nothing earlier to compare it with, rather than failing for want of last-good.json', async () => {
+		const instances = await import('../src/instance');
+		const { crash } = await import('../src/commands/crash');
+
+		await instances.create('fresh');
+		await instances.writeLock('fresh', { mods: [] });
+		await recordLaunch('fresh', { code: 1 });
+
+		const lines = [];
+		const real = console.log;
+
+		console.log = (...args) => lines.push(args.join(' '));
+
+		try {
+			expect(await crash({ positionals: ['fresh'], flags: {} })).toBe(0);
+		} finally {
+			console.log = real;
+		}
+
+		expect(lines.join('\n')).toContain('nothing to compare');
+	});
+});
+
 describe('blaming the code a crash went through', () => {
 	const installed = async () => {
 		const modsDir = join(home, 'mods');
