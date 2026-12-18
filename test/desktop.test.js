@@ -4,16 +4,24 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 
 import { icns, ico } from '../scripts/icons';
+import { parseArgv } from '../src/cli/parse';
 import {
+	LINK_ARGS,
 	addIcon,
+	claimLinks,
 	desktopEntry,
 	infoPlist,
+	linkCommandLine,
+	linkEntry,
 	linkForTerminal,
 	macLauncher,
+	releaseLinks,
 	removeIcon,
 	stableCommand,
 	startedAsApp,
 	terminalStatus,
+	withDefault,
+	withoutDefault,
 } from '../src/desktop';
 
 // A Mac's paths, as the code makes them where it runs: Windows would make them with its own separators and drive
@@ -90,7 +98,10 @@ describe('the desktop icon', () => {
 			expect(await Bun.file(entry).text()).toContain(
 				`Icon=${join(home, '.local/share/icons/hicolor/512x512/apps/ender-launcher.png')}`,
 			);
-			expect((await removeIcon({ platform: 'linux', home })).length).toBe(2);
+			expect(await Bun.file(join(home, '.local/share/applications/ender-launcher-links.desktop')).text()).toContain(
+				'MimeType=x-scheme-handler/ender;',
+			);
+			expect((await removeIcon({ platform: 'linux', home })).length).toBe(3);
 			expect(await Bun.file(entry).exists()).toBe(false);
 			expect(await removeIcon({ platform: 'linux', home })).toEqual([]);
 		} finally {
@@ -140,6 +151,181 @@ describe('the desktop icon', () => {
 			},
 		]);
 		expect(await Bun.file(join(home, 'Local/ender/ender.ico')).exists()).toBe(true);
+	});
+});
+
+describe('ender:// links', () => {
+	const ran = [];
+	const run = async (command, env) => {
+		ran.push({ command, env });
+
+		return { code: 0, stderr: '' };
+	};
+
+	beforeEach(() => {
+		ran.length = 0;
+	});
+
+	test('on Linux, an entry out of the app menu hands the link to ender open, after which nothing is a flag', () => {
+		const entry = linkEntry(['/home/me/my bin/ender'], '/icons/ender.png');
+
+		expect(entry).toContain('Exec="/home/me/my bin/ender" "open" "--" %u\n');
+		expect(entry).toContain('MimeType=x-scheme-handler/ender;\n');
+		expect(entry).toContain('NoDisplay=true\n');
+		expect(entry).toContain('Terminal=false\n');
+	});
+
+	test('the link arrives as an argument even when it looks like a flag', () => {
+		expect(parseArgv([...LINK_ARGS.slice(1), '--build'], {})).toMatchObject({ positionals: [], rest: ['--build'] });
+	});
+
+	test("on Linux, mimeapps.list makes that entry the default, keeping every other line and another section's", () => {
+		const before = [
+			'[Added Associations]',
+			'x-scheme-handler/ender=other.desktop;',
+			'',
+			'[Default Applications]',
+			'text/html=firefox.desktop',
+			'x-scheme-handler/ender=old.desktop',
+			'',
+		].join('\n');
+		const after = withDefault(before, 'ender-launcher-links.desktop');
+
+		expect(after).toBe(
+			[
+				'[Added Associations]',
+				'x-scheme-handler/ender=other.desktop;',
+				'',
+				'[Default Applications]',
+				'x-scheme-handler/ender=ender-launcher-links.desktop',
+				'text/html=firefox.desktop',
+				'',
+			].join('\n'),
+		);
+		expect(withDefault(after, 'ender-launcher-links.desktop')).toBe(after);
+		expect(withDefault('', 'e.desktop')).toBe('[Default Applications]\nx-scheme-handler/ender=e.desktop\n');
+		expect(withDefault('[Added Associations]\na=b\n', 'e.desktop')).toBe(
+			'[Added Associations]\na=b\n\n[Default Applications]\nx-scheme-handler/ender=e.desktop\n',
+		);
+	});
+
+	test("taking it away again leaves another program's claim on the scheme where it was", () => {
+		const ours = '[Default Applications]\ntext/html=f.desktop\nx-scheme-handler/ender=e.desktop\n';
+
+		expect(withoutDefault(ours, 'e.desktop')).toBe('[Default Applications]\ntext/html=f.desktop\n');
+
+		const theirs = '[Default Applications]\nx-scheme-handler/ender=other.desktop\n';
+
+		expect(withoutDefault(theirs, 'e.desktop')).toBe(theirs);
+	});
+
+	test('on Linux, claimed and released in the mimeapps.list of XDG_CONFIG_HOME', async () => {
+		const previous = process.env.XDG_CONFIG_HOME;
+
+		process.env.XDG_CONFIG_HOME = join(home, 'config');
+
+		try {
+			const said = await claimLinks({ command: ['/bin/ender'], platform: 'linux', home, run });
+			const list = join(home, 'config/mimeapps.list');
+
+			expect(said).toContain(`the default in ${list}`);
+			expect(await Bun.file(list).text()).toContain('x-scheme-handler/ender=ender-launcher-links.desktop\n');
+
+			await releaseLinks({ platform: 'linux', home, run });
+			expect(await Bun.file(list).text()).toBe('[Default Applications]\n');
+			expect(ran).toEqual([]);
+		} finally {
+			if (previous === undefined) delete process.env.XDG_CONFIG_HOME;
+			else process.env.XDG_CONFIG_HOME = previous;
+		}
+	});
+
+	test("on Windows, this user's registry runs ender open with the link quoted, beside ender's icon", async () => {
+		const previous = process.env.LOCALAPPDATA;
+
+		process.env.LOCALAPPDATA = join(home, 'Local');
+
+		try {
+			await claimLinks({ command: ['C:\\Program Files\\ender\\ender.exe'], platform: 'win32', home, run });
+		} finally {
+			if (previous === undefined) delete process.env.LOCALAPPDATA;
+			else process.env.LOCALAPPDATA = previous;
+		}
+
+		const [{ command, env }] = ran;
+
+		expect(command.slice(0, 3)).toEqual(['powershell', '-NoProfile', '-Command']);
+		expect(command[3]).toContain("$k = 'HKCU:\\Software\\Classes\\ender'");
+		expect(command[3]).toContain("Set-ItemProperty -Path $k -Name 'URL Protocol' -Value ''");
+		expect(command[3]).toContain("$open = 'HKCU:\\Software\\Classes\\ender\\shell\\open\\command'");
+		expect(command[3]).toContain("Set-ItemProperty -Path $open -Name '(default)' -Value $env:COMMAND");
+		expect(env).toEqual({
+			COMMAND: '"C:\\Program Files\\ender\\ender.exe" open -- "%1"',
+			ICON: join(home, 'Local/ender/ender.ico'),
+		});
+	});
+
+	test('a checkout is run as bun and its entry point', () => {
+		expect(linkCommandLine(['C:\\bun.exe', 'C:\\ender\\index.js'])).toBe(
+			'"C:\\bun.exe" "C:\\ender\\index.js" open -- "%1"',
+		);
+	});
+
+	test("the Windows installer registers the same line as ender desktop, the installer's quotes doubled", async () => {
+		const iss = await Bun.file(join(import.meta.dir, '../installer/ender.iss')).text();
+		const line = linkCommandLine(['{app}\\ender.exe']).replaceAll('"', '""');
+
+		expect(iss).toContain(
+			`Subkey: "Software\\Classes\\ender"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""`,
+		);
+		expect(iss).toContain(
+			`Subkey: "Software\\Classes\\ender\\shell\\open\\command"; ValueType: string; ValueName: ""; ValueData: "${line}"`,
+		);
+		expect(iss).toMatch(/Subkey: "Software\\Classes\\ender"; .*Flags: uninsdeletekey/);
+	});
+
+	test('on Windows, taking the icon away removes the key', async () => {
+		await releaseLinks({ platform: 'win32', run });
+
+		expect(ran).toHaveLength(1);
+		expect(ran[0].command[3]).toContain("Remove-Item -Recurse -Force -Path 'HKCU:\\Software\\Classes\\ender'");
+	});
+
+	test('on macOS nothing is claimed, since its launcher cannot read the Apple event a link arrives as', async () => {
+		expect(await claimLinks({ command: ['/bin/ender'], platform: 'darwin', home, run })).toBeUndefined();
+		expect(ran).toEqual([]);
+	});
+
+	test('PowerShell failing, or missing, is named with what it said', async () => {
+		const windows = { command: ['C:\\ender.exe'], platform: 'win32', home };
+
+		await expect(
+			claimLinks({ ...windows, run: async () => ({ code: 1, stderr: 'Access is denied.\r\n' }) }),
+		).rejects.toThrow('PowerShell did not make ender open ender:// links: Access is denied.');
+		await expect(
+			claimLinks({
+				...windows,
+				run: async () => {
+					throw new Error('ENOENT');
+				},
+			}),
+		).rejects.toThrow('PowerShell could not be run to make ender open ender:// links: ENOENT');
+	});
+
+	test('a mimeapps.list that cannot be written is named', async () => {
+		const previous = process.env.XDG_CONFIG_HOME;
+
+		process.env.XDG_CONFIG_HOME = join(home, 'config');
+		await Bun.write(join(home, 'config/mimeapps.list/inside'), '');
+
+		try {
+			await expect(claimLinks({ command: ['/bin/ender'], platform: 'linux', home, run })).rejects.toThrow(
+				`${join(home, 'config/mimeapps.list')} could not be changed`,
+			);
+		} finally {
+			if (previous === undefined) delete process.env.XDG_CONFIG_HOME;
+			else process.env.XDG_CONFIG_HOME = previous;
+		}
 	});
 });
 

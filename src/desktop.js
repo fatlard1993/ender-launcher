@@ -127,8 +127,12 @@ const adminLink = link => [
 	'end run',
 ];
 
-const spawned = async command => {
-	const child = Bun.spawn(command, { stdout: 'ignore', stderr: 'pipe' });
+const spawned = async (command, env) => {
+	const child = Bun.spawn(command, {
+		stdout: 'ignore',
+		stderr: 'pipe',
+		...(env && { env: { ...process.env, ...env } }),
+	});
 	const stderr = await new Response(child.stderr).text();
 
 	return { code: await child.exited, stderr };
@@ -181,6 +185,164 @@ Terminal=false
 Categories=Game;
 `;
 
+/** The arguments an ender:// link is handed to ender with, after which nothing is read as a flag. */
+export const LINK_ARGS = ['open', '--'];
+
+/** The entry the system runs for an ender:// link: kept out of the app menu, where the icon is already. */
+export const linkEntry = (command, icon) => `[Desktop Entry]
+Type=Application
+Name=${APP_NAME}
+Comment=Shows the mod or pack an ender:// link names in ender web
+Exec=${[...command, ...LINK_ARGS].map(execQuoted).join(' ')} %u
+Icon=${icon}
+Terminal=false
+NoDisplay=true
+MimeType=x-scheme-handler/ender;
+`;
+
+const LINK_ENTRY = 'ender-launcher-links.desktop';
+
+/** Where Windows looks up what opens a scheme for this user alone, with no administrator prompt. */
+export const LINK_KEY = ['HKCU:', 'Software', 'Classes', 'ender'].join('\\');
+
+const windowsQuoted = text => `"${text}"`;
+
+/** The line Windows runs for an ender:// link, the link in place of %1. */
+export const linkCommandLine = command => [...command.map(windowsQuoted), ...LINK_ARGS, '"%1"'].join(' ');
+
+const CLAIM_SCRIPT = [
+	`$k = '${LINK_KEY}'`,
+	`$open = '${[LINK_KEY, 'shell', 'open', 'command'].join('\\')}'`,
+	`$icon = '${[LINK_KEY, 'DefaultIcon'].join('\\')}'`,
+	'New-Item -Force -Path $open | Out-Null',
+	'New-Item -Force -Path $icon | Out-Null',
+	"Set-ItemProperty -Path $k -Name '(default)' -Value 'URL:Ender'",
+	"Set-ItemProperty -Path $k -Name 'URL Protocol' -Value ''",
+	"Set-ItemProperty -Path $icon -Name '(default)' -Value $env:ICON",
+	"Set-ItemProperty -Path $open -Name '(default)' -Value $env:COMMAND",
+].join('; ');
+
+const SCHEME_TYPE = 'x-scheme-handler/ender';
+
+const DEFAULTS = '[Default Applications]';
+
+/** Where freedesktop systems keep which entry opens each type for this user, which xdg-mime writes too. */
+export const mimeAppsList = (home = homedir()) =>
+	join(process.env.XDG_CONFIG_HOME || join(home, '.config'), 'mimeapps.list');
+
+/** A mimeapps.list with `line`'s type opened by it alone, or by nothing of `drop`'s, and every other line as it was. */
+const settingDefault = (text, { line, drop }) => {
+	const lines = text === '' ? [] : text.replace(/\n$/, '').split('\n');
+	const out = [];
+	let section;
+	let placed = line === undefined;
+
+	for (const each of lines) {
+		if (each.startsWith('[')) section = each.trim();
+		if (section === DEFAULTS && drop(each)) continue;
+
+		out.push(each);
+
+		if (!placed && each.trim() === DEFAULTS) {
+			out.push(line);
+			placed = true;
+		}
+	}
+
+	if (!placed) out.push(...(out.length > 0 ? [''] : []), DEFAULTS, line);
+
+	return `${out.join('\n')}\n`;
+};
+
+/** A mimeapps.list in which the entry is the default for ender:// links. */
+export const withDefault = (text, entry) =>
+	settingDefault(text, { line: `${SCHEME_TYPE}=${entry}`, drop: each => each.startsWith(`${SCHEME_TYPE}=`) });
+
+/** A mimeapps.list in which the entry is no longer the default for ender:// links; another's is left alone. */
+export const withoutDefault = (text, entry) =>
+	settingDefault(text, { drop: each => each.trim() === `${SCHEME_TYPE}=${entry}` });
+
+const readOrEmpty = async path => {
+	try {
+		return await Bun.file(path).text();
+	} catch (error) {
+		if (error.code === 'ENOENT') return '';
+
+		throw error;
+	}
+};
+
+const rewriteList = async (path, change) => {
+	try {
+		const before = await readOrEmpty(path);
+		const after = change(before);
+
+		if (after === before) return;
+
+		await mkdir(dirname(path), { recursive: true });
+		await Bun.write(path, after);
+	} catch (error) {
+		throw new Error(`${path} could not be changed: ${error.message}`, { cause: error });
+	}
+};
+
+/**
+ * Makes ender what opens ender:// links, in mimeapps.list on Linux and this user's registry on Windows, answering
+ * where, or undefined on macOS, which hands a link to an app as an Apple event its launcher cannot read.
+ */
+export const claimLinks = async ({ command, platform = process.platform, home = homedir(), run = spawned }) => {
+	if (platform === 'darwin') return undefined;
+
+	const places = iconPlaces({ platform, home });
+
+	if (platform !== 'win32') {
+		await rewriteList(mimeAppsList(home), text => withDefault(text, LINK_ENTRY));
+
+		return `${places.links}, the default in ${mimeAppsList(home)}`;
+	}
+
+	let ran;
+
+	try {
+		ran = await run(['powershell', '-NoProfile', '-Command', CLAIM_SCRIPT], {
+			COMMAND: linkCommandLine(command),
+			ICON: places.icon,
+		});
+	} catch (error) {
+		throw new Error(`PowerShell could not be run to make ender open ender:// links: ${error.message}`, {
+			cause: error,
+		});
+	}
+
+	if (ran.code !== 0) {
+		throw new Error(
+			`PowerShell did not make ender open ender:// links: ${ran.stderr.trim() || `it exited ${ran.code}`}`,
+		);
+	}
+
+	return `${LINK_KEY}, which runs ${linkCommandLine(command)}`;
+};
+
+/** Forgets that ender opens ender:// links; the entry Linux runs for them goes with the icon's files. */
+export const releaseLinks = async ({ platform = process.platform, home = homedir(), run = spawned } = {}) => {
+	if (platform === 'darwin') return;
+
+	if (platform !== 'win32') {
+		await rewriteList(mimeAppsList(home), text => withoutDefault(text, LINK_ENTRY));
+
+		return;
+	}
+
+	const ran = await run([
+		'powershell',
+		'-NoProfile',
+		'-Command',
+		`if (Test-Path '${LINK_KEY}') { Remove-Item -Recurse -Force -Path '${LINK_KEY}' }`,
+	]);
+
+	if (ran.code !== 0) throw new Error(`PowerShell did not remove ${LINK_KEY}: ${ran.stderr.trim()}`);
+};
+
 const dataHome = home => process.env.XDG_DATA_HOME || join(home, '.local', 'share');
 
 /** Where each system's icon lives, and its files. */
@@ -199,6 +361,7 @@ export const iconPlaces = ({ platform = process.platform, home = homedir() } = {
 
 	return {
 		entry: join(dataHome(home), 'applications', 'ender-launcher.desktop'),
+		links: join(dataHome(home), 'applications', LINK_ENTRY),
 		icon: join(dataHome(home), 'icons', 'hicolor', '512x512', 'apps', 'ender-launcher.png'),
 	};
 };
@@ -268,6 +431,7 @@ export const addIcon = async ({
 	await mkdir(dirname(places.entry), { recursive: true });
 	await Bun.write(places.icon, Bun.file(pngFile));
 	await Bun.write(places.entry, desktopEntry(command, places.icon));
+	await Bun.write(places.links, linkEntry(command, places.icon));
 
 	return places.entry;
 };

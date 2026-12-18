@@ -22,6 +22,7 @@ const GROUPS = [
 			'share',
 			'submit',
 			'web',
+			'open',
 		],
 	],
 	['Servers', ['server']],

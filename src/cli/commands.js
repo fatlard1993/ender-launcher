@@ -6,6 +6,7 @@ import * as desktopCommands from '../commands/desktop';
 import * as instanceCommands from '../commands/instances';
 import * as keptCommands from '../commands/kept';
 import * as modCommands from '../commands/mods';
+import * as openCommands from '../commands/open';
 import * as playCommands from '../commands/play';
 import * as serveCommands from '../commands/serve';
 import * as settingsCommands from '../commands/settings';
@@ -321,6 +322,21 @@ export const commands = {
 			},
 		},
 		run: webCommands.web,
+	},
+	open: {
+		summary:
+			"Show the page of an ender:// link in ender web, as the index's Open in ender button asks; installing waits for you there",
+		usage: 'ender open <ender://mod/host/owner/name | ender://pack/host/owner/name>',
+		flags: {
+			port: { type: 'number', description: 'The port ender web is on, or starts on, rather than 7460' },
+			open: {
+				type: 'boolean',
+				default: true,
+				description: 'Open the page in the browser',
+				off: 'Print the address without opening a browser',
+			},
+		},
+		run: openCommands.open,
 	},
 	share: {
 		summary: 'Share a screenshot and its story on the index, for the mods it shows',

@@ -41,6 +41,10 @@ Name: "desktopicon"; Description: "Put an Ender icon on the desktop"
 
 [Registry]
 Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}"; Check: NotOnPath(ExpandConstant('{app}'))
+Root: HKCU; Subkey: "Software\Classes\ender"; ValueType: string; ValueName: ""; ValueData: "URL:Ender"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\ender"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\ender\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\ender.ico"
+Root: HKCU; Subkey: "Software\Classes\ender\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ender.exe"" open -- ""%1"""
 
 [Run]
 Filename: "{app}\ender.exe"; Parameters: "web --until-idle"; Description: "Open Ender"; Flags: nowait postinstall runminimized skipifsilent
