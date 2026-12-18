@@ -117,7 +117,6 @@ export const addPlayed = async (name, ms) => {
 	return { before, after };
 };
 
-/** Whether ender has asked a player to suggest an instance's mods to the index, and whether they ever did. */
 /**
  * The marks of play an instance's player was asked at to suggest its mods, and those they answered, by suggesting or
  * by saying not now. An earlier shape kept no marks: none.

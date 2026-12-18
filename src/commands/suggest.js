@@ -75,23 +75,32 @@ export const offerSuggesting = async (manifest, config, hours, notify, { listing
  */
 export const suggest = async ({ positionals, flags }, { file = fileIndexIssue, listing } = {}) => {
 	const { config, manifest } = await targetInstance(flags.instance);
-	const { list, affiliated } = await suggestableIn(manifest, listing ?? listingFor(config));
 	const played = await instances.readPlayed(manifest.name);
 	const mark = markReached(played);
 	const state = await instances.readSuggesting(manifest.name);
+	const asking = ASK_AT.includes(mark);
 	const answer = async () => {
-		if (!state.answered.includes(mark ?? 0))
-			await instances.writeSuggesting(manifest.name, { ...state, answered: [...state.answered, mark ?? 0] });
+		if (asking && !state.answered.includes(mark))
+			await instances.writeSuggesting(manifest.name, { ...state, answered: [...state.answered, mark] });
 	};
 
 	if (flags.dismiss) {
 		await answer();
 
-		if (flags.json) info(JSON.stringify({ instance: manifest.name, mark: mark ?? null, ask: false }, undefined, '\t'));
-		else done(`ender will not ask about ${manifest.name}'s mods again at ${mark ?? 0} hours`);
+		if (flags.json)
+			info(
+				JSON.stringify({ instance: manifest.name, mark: mark ?? null, ask: false, dismissed: asking }, undefined, '\t'),
+			);
+		else if (asking) done(`ender will not ask about ${manifest.name}'s mods again at ${mark} hours`);
+		else
+			info(
+				`ender is not asking about ${manifest.name}'s mods at ${hoursOf(played)} hours played, so there is nothing to dismiss; it asks at ${ASK_AT.join(' and ')} hours`,
+			);
 
 		return 0;
 	}
+
+	const { list, affiliated } = await suggestableIn(manifest, listing ?? listingFor(config));
 
 	if (positionals.length === 0) {
 		if (flags.json) {
@@ -101,7 +110,7 @@ export const suggest = async ({ positionals, flags }, { file = fileIndexIssue, l
 						instance: manifest.name,
 						hours: hoursOf(played),
 						mark: mark ?? null,
-						ask: ASK_AT.includes(mark) && !state.answered.includes(mark),
+						ask: asking && !state.answered.includes(mark),
 						short: SHORT,
 						mods: list.map(entry => entry.key),
 					},

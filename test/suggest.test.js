@@ -315,6 +315,30 @@ describe('ender suggest', () => {
 		expect(await instances.readSuggesting('survival')).toEqual({ asked: [], answered: [50, 100] });
 	});
 
+	test('dismisses only an ask ender is making, before reading any mods or the listing', async () => {
+		await survival(12 * HOUR);
+		const unread = async () => {
+			throw new Error('the listing was read');
+		};
+
+		expect(
+			await suggest({ positionals: [], flags: { instance: 'survival', dismiss: true } }, { listing: unread }),
+		).toBe(0);
+		expect(lines(printed)).toContain('ender is not asking about survival');
+		expect(lines(printed)).toContain('it asks at 50 and 100 hours');
+		expect(await instances.readSuggesting('survival')).toEqual({ asked: [], answered: [] });
+
+		printed.mockClear();
+		expect(
+			await suggest(
+				{ positionals: [], flags: { instance: 'survival', dismiss: true, json: true } },
+				{ listing: unread },
+			),
+		).toBe(0);
+		expect(JSON.parse(lines(printed))).toEqual({ instance: 'survival', mark: 10, ask: false, dismissed: false });
+		expect(await instances.readSuggesting('survival')).toEqual({ asked: [], answered: [] });
+	});
+
 	test('offers nothing when fewer than two mods could be suggested', async () => {
 		const manifest = await survival(50 * HOUR);
 
