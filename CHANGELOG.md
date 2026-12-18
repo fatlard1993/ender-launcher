@@ -2,6 +2,57 @@
 
 Each release's notes, newest first. A release is published with its section here as its notes.
 
+## Unreleased
+
+### Sign-ins and tokens
+
+- ender keeps Microsoft sign-ins and its GitHub token in the system's credential store: the Keychain on macOS, the Credential Manager on Windows, the Secret Service on Linux. Where there is none, they stay in ender's own files, readable only by you, and ender says so once. An older ender cannot read a sign-in the store holds, so going back to one means signing in again.
+- No token reaches what ender writes or prints, or what the game is handed: the game's output and launch log, `--dry-run`, `ender crash` and `--share`, errors in the terminal and in `ender web`, the JVM's crash files, and the game's environment. `ender launch --dry-run` printed a Microsoft account's live access token before.
+- Scanner 4: a jar naming another launcher's accounts (Lunar Client's, Feather's, Prism's, PolyMC's, MultiMC's, the Modrinth App's, TLauncher's or ender's own) is held back until you allow it, as one naming Discord's or a browser's logins already was.
+
+### The sandbox
+
+- On Linux, `ender launch` runs the game in a bubblewrap sandbox: its mods can write only to the game's own folder and cannot see the rest of your home folder, so browser profiles, SSH keys and other launchers' accounts are out of their reach. `ender config sandbox`, or `ender set sandbox` for one instance, is `auto` (the default: sandboxed where bubblewrap is installed), `on` or `off`, and `--no-sandbox` skips it for one launch. When a game is not sandboxed, ender says in one line why. On macOS a `sandbox-exec` profile with the same intent is used only when the sandbox is set `on`, until it has been tried on a Mac. Server instances and Windows are not sandboxed.
+
+### Taking a change back
+
+- `ender undo` puts an instance's mods back as they were before its newest change, offline, from the jars it kept, and running it again redoes it. `--to` steps further back, and `--check` and `--json` say what it would do. `ender web`'s API answers the same at `/api/instances/<name>/undo`; its button is still to come.
+- `ender hold <mod>` keeps a mod at the build it has through every update, `--release` lets it move again, and `ender hold` alone lists what is held.
+- `ender bump` asks each mod's source for a build on the new Minecraft version first, and names the mods without one rather than moving, unless `--force`, which sets those mods aside until an update or a later bump finds them a build. A bump is one change, so `ender undo` takes it back. `--check` only asks.
+- A followed pack is the default, not a cage: `ender drop` on a pack's mod keeps it out through every update, `ender add mod@version` holds a version over the pack's, and `ender add` with no version follows the pack's again. `ender info` lists these.
+- `ender update --check` says what an update would change, installing nothing. With `reviewUpdates` set, each launch shows that first and asks; with no terminal to ask at, the launch plays what is installed and `ender web`'s card offers the update.
+
+### Crashes
+
+- A crash ends with what to run. Each launch keeps the game's output and how it ended, each sync notes what it changed, and `ender crash` reads it all: the mod at fault, by where ender has it from, the command that answers it, and what changed since the game last closed on its own. `ender history` lists every change.
+- `ender crash` blames the mod whose code a crash went through, by which installed jar holds each class in its stack trace and each Mixin config it names, so a crash whose message names no mod still ends with one. It reads each loader's own dependency and loading failures (Fabric's, Quilt's, Forge's and NeoForge's) and a JVM crash in Java itself or in native code, and it reads crash reports written on Windows.
+- `ender crash --share` tells the index which mod crashed, as your GitHub account in a public issue, so that mod's page can warn the next player. Only a crash in the mod's own code counts: a missing dependency, a jar for another loader, the same mod twice or the wrong Java never does. `ender config shareCrashes true` shares each crash as it happens, and `--json` says whether `--share` would send anything.
+- `ender crash` works on an instance that has never closed on its own, saying there is nothing earlier to compare with. It failed there before.
+
+### The people who make mods
+
+- ender counts the hours each instance is played. When the game closes past 10, 50, 100, 250, 500 or 1000 hours, ender says how many authors of its mods take support, and the instance's card in `ender web` names them. Each check-in also asks for a star on ender's repository, until the GitHub account ender signs in with has given one.
+- `ender suggest` lets you tell other players, through the index, which mods you play together really complement each other. It asks at 50 and 100 hours, once each, lists first the mods the index knows least about, and sends only the mods you pick, with your hours, as your GitHub account. `ender web` asks on the instance's card; `--dismiss` says not now.
+- `ender submit` asks the index again about a mod it has already listed, so a new release is read within minutes rather than at the next hourly crawl.
+- A mod's support links list a link given twice once, and tell two accounts on one platform apart by name, as "Ko-fi rk_01" beside "Ko-fi florianreuth".
+
+### Packs
+
+- A gist pack's README.md comes with it, laid into the game folder at import and at every update, and taken back when the pack drops it.
+
+### Links and installing
+
+- `ender open` shows the page an `ender://` link names in `ender web`, starting it if it is not running, and installs nothing until you press Install there. `ender desktop` and the Windows installer make ender the program that opens those links; an install from Scoop, winget, Chocolatey, the AUR or Homebrew needs `ender desktop` run once.
+- An ender that Homebrew, Scoop, winget, Chocolatey, Nix, mise or a system package installed is left to that package manager: `ender upgrade`, the upgrade before a launch and `ender web` name the command that brings it up to date.
+- The installer opens ender only when someone watched it install, never in a package manager's silent run.
+- Each release attests every file it publishes, so `gh attestation verify` says which run of this repository built it.
+- ender's icon is a pixel-art E built in layers: mods on top, a terminal in the middle, the ground at the bottom.
+
+### Fixes
+
+- ender's own git, which brings a checkout up to date, runs in the folder it names even when ender was started from a git hook or a rebase, which would otherwise point it at that repository.
+- `ender web` shows a failed command's words without the marks it prints for a terminal.
+
 ## 0.4.8
 
 ### Web
