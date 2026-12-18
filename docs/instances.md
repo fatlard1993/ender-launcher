@@ -8,7 +8,7 @@ ender new <name> [mod...]    create one, optionally with mods
 ender use <name>             set the active one, so later commands need no --instance
 ender info                   what it is and what is installed
 ender set [key] [value]      change a setting; bare `ender set` lists what is settable
-ender bump <version>         move to another Minecraft version, carrying the loader
+ender bump <version>         move to another Minecraft version, carrying the loader and mods
 ender clone <src> <name>     copy one under a new name
 ender explain                the launch plan, and where each piece of it came from
 ender crash                  why the newest launch crashed, and what to run
@@ -26,7 +26,7 @@ ender new suite lithium modmenu mr:sodium
 
 Mods named on the line are resolved before the instance is created, so a typo leaves nothing behind to clean up, and anything they require comes along with them.
 
-`ender bump 26.4` moves an instance to a new snapshot and re-resolves the loader with it, which is the whole of what a version bump takes. It first asks where each mod comes from for a build on 26.4, and if any has none, it names them and leaves the instance where it is; `--check` only asks, and `--force` moves it anyway. A jar on disk or behind a link is not asked, as nothing says which version it fits.
+`ender bump 26.4` moves an instance to a new snapshot, re-resolves the loader with it and updates its mods to builds for 26.4, as one change: `ender undo` takes all of it back, the old version and its jars. It first asks where each mod comes from for a build on 26.4, and if any has none, it names them and leaves the instance where it is; `--check` only asks. `--force` moves it anyway and sets each of those mods aside: it stays declared, marked `setAside` in the manifest, is not installed, and `ender info` lists it. Every later `ender update` or `ender bump` asks again and brings back each one that has a build by then. A mod held with `ender hold` is let go as it moves, since the build it was held at is for the version it leaves. A jar on disk or behind a link is not asked, as nothing says which version it fits. If the mods cannot be updated, the instance stays on the version it had.
 
 Deleting an instance keeps its game directory, worlds included: one inside the instance is moved to `kept/` in ender's data directory, and only `ender delete --purge` removes it. `ender kept` lists what is kept and how large, and `ender kept remove <folder>` (or `--all`) clears it.
 

@@ -547,7 +547,7 @@ export const withoutBuildFor = async (manifest, config, minecraft, { resolve = r
 
 			return undefined;
 		} catch (error) {
-			return { spec: specFor(entry.source, entry.id), reason: error.message };
+			return { key: entryKey(entry), spec: specFor(entry.source, entry.id), reason: error.message };
 		}
 	});
 
@@ -578,6 +578,22 @@ const stayOn = async (before, manifest, error) => {
 	}
 
 	throw error;
+};
+
+/** Takes back each mod set aside for want of a build on the instance's game version that now has one. */
+const bringBack = async (manifest, config) => {
+	const aside = manifest.mods.filter(entry => entry.setAside);
+
+	if (aside.length === 0) return;
+
+	const still = new Set(
+		(await withoutBuildFor({ ...manifest, mods: aside }, config, manifest.minecraft)).map(({ key }) => key),
+	);
+
+	for (const entry of aside.filter(each => !still.has(entryKey(each)))) {
+		delete entry.setAside;
+		info(`  ${specFor(entry.source, entry.id)} has a build for ${manifest.minecraft} now, so it is back`);
+	}
 };
 
 /**
@@ -624,6 +640,8 @@ export const updateInstance = async (manifest, config, { targeted, flags = {} } 
 			);
 		}
 	}
+
+	await bringBack(manifest, config);
 
 	const { mods, unpinned } = releasePins(manifest, targeted);
 

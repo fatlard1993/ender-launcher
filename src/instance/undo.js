@@ -105,7 +105,11 @@ const prune = async (name, lock) => {
 };
 
 /** The manifest as the instance's last sync left it, read as the state before its next change. */
-export const keepManifest = manifest => writeJson(syncedPath(manifest.name), { manifest: restoredFields(manifest) });
+export const keepManifest = async (manifest, { unlessKept = false } = {}) => {
+	if (unlessKept && (await Bun.file(syncedPath(manifest.name)).exists())) return;
+
+	await writeJson(syncedPath(manifest.name), { manifest: restoredFields(manifest) });
+};
 
 /**
  * Notes a sync of an instance in its history, and keeps what undoing it takes: the manifest and lock before it. The

@@ -43,6 +43,7 @@ export const keySpelling = key => {
 };
 
 export const changeLines = changes => [
+	...(changes.moved ? [`Minecraft ${changes.moved.from} -> ${changes.moved.to}`] : []),
 	...changes.changed.map(({ key, from, to }) => `~ ${keySpelling(key)} ${from} -> ${to}`),
 	...changes.added.map(({ key, version }) => `+ ${keySpelling(key)} ${version ?? ''}`.trimEnd()),
 	...changes.removed.map(({ key, version }) => `- ${keySpelling(key)} ${version ?? ''}`.trimEnd()),

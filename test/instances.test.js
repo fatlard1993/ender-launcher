@@ -364,7 +364,7 @@ describe('ender bump checking the mods first', () => {
 		};
 
 		expect(await withoutBuildFor(manifest, {}, '26.4', { resolve })).toEqual([
-			{ spec: 'gh:old/mod', reason: 'no release fits fabric 26.4' },
+			{ key: 'github:old/mod', spec: 'gh:old/mod', reason: 'no release fits fabric 26.4' },
 		]);
 		expect(asked).toEqual([
 			['old/mod', undefined, '26.4'],

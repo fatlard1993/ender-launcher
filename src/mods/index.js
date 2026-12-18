@@ -29,11 +29,14 @@ const resolvers = {
 
 export const entryKey = entry => `${entry.source}:${entry.id ?? entry.path ?? entry.url}`;
 
-/** Whether an instance installs an entry: every one it declares, but an optional one only once a player turns it on. */
+/**
+ * Whether an instance installs an entry: every one it declares, but an optional one only once a player turns it on,
+ * and none set aside for want of a build on its game version.
+ */
 export const isWanted = manifest => {
 	const chosen = new Set(manifest.chosen ?? []);
 
-	return entry => !entry.optional || chosen.has(entryKey(entry));
+	return entry => !entry.setAside && (!entry.optional || chosen.has(entryKey(entry)));
 };
 
 /**
@@ -754,7 +757,9 @@ export const reportSync = ({
 	step(`${plural(resolved.length, 'mod')} in place${removed.length > 0 ? `, ${removed.length} removed` : ''}`);
 
 	for (const { source, id, version, ahead } of resolved.filter(resolution => resolution.ahead)) {
-		step(`${source}:${id} ${version} came from GitHub, ahead of the index's ${ahead.of}, because ${ahead.because.join(', ')} requires it`);
+		step(
+			`${source}:${id} ${version} came from GitHub, ahead of the index's ${ahead.of}, because ${ahead.because.join(', ')} requires it`,
+		);
 	}
 
 	if (unmanaged.length > 0) warn(`Left alone (not in the manifest): ${unmanaged.join(', ')}`);

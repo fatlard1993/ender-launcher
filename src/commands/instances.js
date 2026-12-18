@@ -18,7 +18,9 @@ import { fileIndexIssue } from '../indexIssues';
 import { paths } from '../paths';
 import { hoursOf } from '../played';
 import { ownLines, ownOf } from '../instance/own';
-import { parseModSpec, refineModSpec, refuseUnplaced, syncInstance, withoutBuildFor } from './mods';
+import { specFor } from '../mods/spec';
+import { keepManifest } from '../instance/undo';
+import { parseModSpec, refineModSpec, refuseUnplaced, syncInstance, updateInstance, withoutBuildFor } from './mods';
 import { fetchPack, follows, isRemote, resolveSpecs, sourceOf } from './packSource';
 import { NO_INSTANCES, targetInstance } from './context';
 
@@ -181,6 +183,14 @@ export const info_ = async ({ positionals, flags }) => {
 	info(`  loader     ${manifest.loader?.type ?? 'vanilla'} ${manifest.loader?.version ?? ''}`);
 	info(`  game dir   ${manifest.gameDir}`);
 	info(`  mods       ${manifest.mods.length} declared, ${lock.mods.length} installed`);
+
+	const aside = manifest.mods.filter(entry => entry.setAside);
+
+	if (aside.length > 0) {
+		info(
+			`  set aside  ${aside.map(entry => specFor(entry.source, entry.id)).join(', ')}, with no build for ${manifest.minecraft}`,
+		);
+	}
 	if (manifest.pack) {
 		info(
 			`  follows    ${manifest.pack.source}${manifest.pack.revision ? `, held at ${manifest.pack.revision.slice(0, 7)}` : ''}`,
@@ -283,7 +293,11 @@ export const set = async ({ positionals, flags }) => {
 	return 0;
 };
 
-/** Move an instance to another game version, carrying the loader with it. */
+/**
+ * Move an instance to another game version, carrying the loader and the mods with it, as one change ender undo takes
+ * back. A mod with no build there stops it, unless --force, which sets that mod aside until an update finds it one. A
+ * held mod is let go, as the build it is held at is for the version left.
+ */
 export const bump = async ({ positionals, flags }) => {
 	const [wanted] = positionals;
 
@@ -292,33 +306,58 @@ export const bump = async ({ positionals, flags }) => {
 	const { manifest, config } = await targetInstance(flags.instance);
 	const minecraft = await resolveVersionId(wanted);
 	const was = manifest.minecraft;
+	const before = structuredClone(manifest);
 
-	if (!flags.force && manifest.mods.length > 0) {
+	if (manifest.mods.length > 0) {
 		step(`Asking where ${manifest.name}'s ${plural(manifest.mods.length, 'mod')} come from for builds on ${minecraft}`);
+	}
 
-		const missing = await withoutBuildFor(manifest, config, minecraft);
+	const missing = manifest.mods.length > 0 ? await withoutBuildFor(manifest, config, minecraft) : [];
+	const lacking = new Map(missing.map(item => [item.key, item]));
+	const settingAside = manifest.mods.filter(entry => lacking.has(entryKey(entry)) && !entry.setAside);
+	const comingBack = manifest.mods.filter(entry => entry.setAside && !lacking.has(entryKey(entry)));
 
-		if (missing.length > 0) {
-			fail(
-				`${manifest.name} stays on ${was}: ${missing.length} of its ${plural(manifest.mods.length, 'mod')} have no build for ${minecraft}`,
-			);
+	if (settingAside.length > 0 && !flags.force) {
+		fail(
+			`${manifest.name} stays on ${was}: ${settingAside.length} of its ${plural(manifest.mods.length, 'mod')} have no build for ${minecraft}`,
+		);
 
-			for (const { spec, reason } of missing) info(`  ${paint.cyan(spec)} ${paint.dim(reason)}`);
+		for (const entry of settingAside) {
+			const { spec, reason } = lacking.get(entryKey(entry));
 
-			info(
-				paint.dim(
-					`  "ender bump ${minecraft} --force" moves it anyway; "ender update" then fails until those have builds or are dropped`,
-				),
-			);
-
-			return 1;
+			info(`  ${paint.cyan(spec)} ${paint.dim(reason)}`);
 		}
+
+		info(
+			paint.dim(
+				`  "ender bump ${minecraft} --force" moves it and sets them aside until an update finds them builds; "ender undo" takes it back`,
+			),
+		);
+
+		return 1;
 	}
 
 	if (flags.check) {
-		done(`Every mod of ${manifest.name} has a build for ${minecraft}`);
+		for (const entry of settingAside) info(`  would set aside ${paint.cyan(lacking.get(entryKey(entry)).spec)}`);
+
+		done(
+			settingAside.length > 0
+				? `${manifest.name} would move to ${minecraft} with ${plural(settingAside.length, 'mod')} set aside`
+				: `Every mod of ${manifest.name} has a build for ${minecraft}`,
+		);
 
 		return 0;
+	}
+
+	for (const entry of settingAside) entry.setAside = true;
+	for (const entry of comingBack) delete entry.setAside;
+
+	const held = manifest.mods.filter(entry => entry.hold);
+
+	for (const entry of held) {
+		info(`  ${specFor(entry.source, entry.id)} is no longer held at ${entry.version}, which is for Minecraft ${was}`);
+		delete entry.hold;
+		delete entry.version;
 	}
 
 	manifest.minecraft = minecraft;
@@ -332,12 +371,39 @@ export const bump = async ({ positionals, flags }) => {
 		manifest.loader = { ...manifest.loader, version: flags.loaderVersion };
 	}
 
+	await keepManifest(before, { unlessKept: true });
 	await instances.write(manifest);
 
 	done(
 		`${manifest.name}: ${was} -> ${minecraft}${manifest.loader?.version ? `, loader ${manifest.loader.version}` : ''}`,
 	);
-	info(paint.dim('  run "ender update" to move the mods, then "ender launch"'));
+
+	for (const entry of settingAside) {
+		warn(
+			`set aside, with no build for ${minecraft}: ${lacking.get(entryKey(entry)).spec}; an update brings it back once it has one`,
+		);
+	}
+
+	for (const entry of comingBack)
+		info(`  ${specFor(entry.source, entry.id)} has a build for ${minecraft}, so it is back`);
+
+	let result;
+
+	try {
+		result = await updateInstance(manifest, config, { flags });
+	} catch (error) {
+		await instances.write(before);
+
+		throw new Error(`${error.message}; ${manifest.name} stays on Minecraft ${was}`, { cause: error });
+	}
+
+	if (result.failures.length > 0) {
+		warn(`${manifest.name} is on ${minecraft}, but ${plural(result.failures.length, 'mod')} did not move with it`);
+
+		return 1;
+	}
+
+	done(`${manifest.name} and its mods are on ${minecraft}; "ender undo" takes it back to ${was}`);
 
 	return 0;
 };
