@@ -61,7 +61,7 @@ describe("an instance's play", () => {
 });
 
 describe('thanking the makers when a mark is passed', () => {
-	const said = async (manifest, config) => {
+	const said = async (manifest, config, starredEnder = async () => false) => {
 		const lines = [];
 		const notes = [];
 		const real = console.log;
@@ -69,7 +69,7 @@ describe('thanking the makers when a mark is passed', () => {
 		console.log = (...parts) => lines.push(parts.join(' '));
 
 		try {
-			await thankTheMakers(manifest, config, 10, async (title, body) => notes.push([title, body]));
+			await thankTheMakers(manifest, config, 10, async (title, body) => notes.push([title, body]), { starredEnder });
 		} finally {
 			console.log = real;
 		}
@@ -100,15 +100,39 @@ describe('thanking the makers when a mark is passed', () => {
 		]);
 
 		expect(await said(manifest, { index })).toEqual({
-			lines: ['10 hours in survival. 2 authors of its mods take support: ender support -i survival'],
+			lines: [
+				'10 hours in survival. 2 authors of its mods take support: ender support -i survival',
+				'A star on GitHub helps other players find ender: https://github.com/fatlard1993/ender-launcher',
+			],
 			notes: [['10 hours in survival', '2 authors of its mods take support. Its card in ender web names them.']],
 		});
 	});
 
-	test('says nothing when no author of its mods takes support', async () => {
+	test('asks for a star whether or not anyone could say who starred it, and not once the account has', async () => {
+		const manifest = await instances.create('starry', {
+			mods: [{ source: 'github', id: 'maker/one' }],
+		});
+		const index = await indexWith([entry('maker/one', [{ platform: 'ko_fi', url: 'https://ko-fi.com/maker' }])]);
+		const asks = ({ lines }) => lines.filter(line => line.startsWith('A star on GitHub')).length;
+
+		expect(asks(await said(manifest, { index }, async () => true))).toBe(0);
+		expect(asks(await said(manifest, { index }, async () => undefined))).toBe(1);
+		expect(
+			asks(
+				await said(manifest, { index }, async () => {
+					throw new Error('no account');
+				}),
+			),
+		).toBe(1);
+	});
+
+	test("names no authors when none of its mods' authors takes support, and still asks for a star", async () => {
 		const manifest = await instances.create('quiet', { mods: [{ source: 'github', id: 'quiet/one' }] });
 		const index = await indexWith([entry('quiet/one', [])]);
 
-		expect(await said(manifest, { index })).toEqual({ lines: [], notes: [] });
+		expect(await said(manifest, { index })).toEqual({
+			lines: ['A star on GitHub helps other players find ender: https://github.com/fatlard1993/ender-launcher'],
+			notes: [],
+		});
 	});
 });

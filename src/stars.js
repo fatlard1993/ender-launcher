@@ -29,3 +29,13 @@ export const setStar = async (repository, starring, { fetcher = fetch, configure
 
 	if (!response.ok) return refused(response, `${starring ? 'star' : 'take back its star on'} ${repository}`, 'star');
 };
+
+/** Whether the account ender signs in with has starred `repository`; undefined when GitHub does not say. */
+export const hasStarred = async (repository, { fetcher = fetch, configured } = {}) => {
+	const response = await fetcher(`${API}/user/starred/${repository}`, { headers: await authorized(configured) });
+
+	if (response.status === 204) return true;
+	if (response.status === 404) return false;
+
+	return undefined;
+};

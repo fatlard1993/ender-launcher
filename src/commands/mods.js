@@ -33,6 +33,8 @@ import { keepJars, keepManifest, noteSync } from '../instance/undo';
 import { UPDATE_WAITING, wouldChange } from '../review';
 import { ownOf, withOwn } from '../instance/own';
 import { KINDS, reportAssets, syncAssets } from '../mods/assets';
+import { ENDER_REPOSITORY } from '../played';
+import { hasStarred } from '../stars';
 import { parseModSpec, refineModSpec, specFor, targetInstance } from './context';
 import { isRemote, packRevisions, refreshFromPack, sourceOf } from './packSource';
 
@@ -1231,8 +1233,8 @@ const makersOf = async (manifest, config) => {
 	return authorsOf([...manifest.mods, ...lock.mods], await listing({ index: config.index }));
 };
 
-/** What the closing game says once an instance's play passes `hours`, a mark in THANK_AT. */
-export const thankTheMakers = async (manifest, config, hours, notify) => {
+/** The authors of an instance's mods who take support, said in the terminal and as a notice; none when none do. */
+const nameTheMakers = async (manifest, config, hours, notify) => {
 	let authors;
 
 	try {
@@ -1252,6 +1254,24 @@ export const thankTheMakers = async (manifest, config, hours, notify) => {
 
 	info(`${hours} hours in ${manifest.name}. ${takeSupport}: ender support -i ${manifest.name}`);
 	await notify?.(`${hours} hours in ${manifest.name}`, `${takeSupport}. Its card in ender web names them.`);
+};
+
+/**
+ * What the closing game says once an instance's play passes `hours`, a mark in THANK_AT: who made its mods, and a star
+ * for ender itself unless the account ender signs in with has given one.
+ */
+export const thankTheMakers = async (
+	manifest,
+	config,
+	hours,
+	notify,
+	{ starredEnder = () => hasStarred(ENDER_REPOSITORY) } = {},
+) => {
+	await nameTheMakers(manifest, config, hours, notify);
+
+	if ((await starredEnder().catch(() => undefined)) === true) return;
+
+	info(`A star on GitHub helps other players find ender: https://github.com/${ENDER_REPOSITORY}`);
 };
 
 export const support = async ({ flags }) => {
