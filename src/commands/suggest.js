@@ -3,16 +3,37 @@ import { join } from 'node:path';
 import { fileIndexIssue, suggestionAnswer } from '../indexIssues';
 import * as instances from '../instance';
 import { readMods } from '../mods/metadata';
-import { done, fail, info, paint } from '../out';
-import { THANK_AT, hoursOf } from '../played';
-import { affiliation, askToSuggest, holdsNewPair, markReached, picked, suggestable } from '../suggest';
+import { listing as indexListing } from '../mods/catalog';
+import { done, fail, info, paint, warn } from '../out';
+import { hoursOf } from '../played';
+import {
+	ASK_AT,
+	SHORT,
+	affiliation,
+	askToSuggest,
+	holdsNewPair,
+	markReached,
+	picked,
+	ranked,
+	suggestable,
+} from '../suggest';
 import { targetInstance } from './context';
 
+/** The index's listing, for ranking the mods to suggest; none, said, when it cannot be read, and the lock's order kept. */
+const listingFor = config => () =>
+	indexListing({ index: config.index }).catch(error => {
+		warn(
+			`The mods to suggest are in the instance's order, not ranked: the index's listing could not be read (${error.message})`,
+		);
+
+		return [];
+	});
+
 /**
- * The mods of an instance a player can suggest, read from its lock and each jar's own metadata, and how to tell whether
- * two of them are already affiliated.
+ * The mods of an instance a player can suggest, read from its lock and each jar's own metadata and ranked by what the
+ * index's listing knows of them, and how to tell whether two of them are already affiliated.
  */
-export const suggestableIn = async manifest => {
+export const suggestableIn = async (manifest, listing = async () => []) => {
 	const lock = await instances.readLock(manifest.name);
 	const modsDir = instances.modsDir(manifest);
 	const read = new Map(
@@ -24,26 +45,26 @@ export const suggestableIn = async manifest => {
 		),
 	);
 	const modsOf = entry => read.get(entry.filename);
+	const list = suggestable(lock, modsOf);
 
-	return { list: suggestable(lock, modsOf), affiliated: affiliation(modsOf) };
+	return { list: list.length < 2 ? list : ranked(list, await listing()), affiliated: affiliation(modsOf) };
 };
 
-/**
- * After a play mark, the offer to suggest an instance's mods: made once, and again at later marks only to a player who
- * took it up, so a player who never does is not asked at every mark. Answers whether it was made.
- */
-export const offerSuggesting = async (manifest, hours, notify, { list } = {}) => {
+/** After a play mark, the offer to suggest an instance's mods: made at each mark of ASK_AT, once. Answers whether it was made. */
+export const offerSuggesting = async (manifest, config, hours, notify, { listing = listingFor(config) } = {}) => {
+	if (!ASK_AT.includes(hours)) return false;
+
 	const state = await instances.readSuggesting(manifest.name);
 
-	if (state.asked && !state.suggested) return false;
+	if (state.asked.includes(hours)) return false;
 
-	const mods = list ?? (await suggestableIn(manifest)).list;
+	const { list } = await suggestableIn(manifest, listing);
 
-	if (mods.length < 2) return false;
+	if (list.length < 2) return false;
 
 	info(`${askToSuggest(manifest.name, hours)} ender suggest -i ${manifest.name}`);
 	await notify?.(`Suggest ${manifest.name}'s mods?`, 'Help other players find mods that go well together.');
-	await instances.writeSuggesting(manifest.name, { ...state, asked: true });
+	await instances.writeSuggesting(manifest.name, { ...state, asked: [...state.asked, hours] });
 
 	return true;
 };
@@ -52,17 +73,24 @@ export const offerSuggesting = async (manifest, hours, notify, { list } = {}) =>
  * ender suggest [mod...]: lists an instance's mods a player can suggest go well together, or, naming two or more of
  * them, tells the index so in a public issue as the player's GitHub account.
  */
-export const suggest = async ({ positionals, flags }, { file = fileIndexIssue } = {}) => {
-	const { manifest } = await targetInstance(flags.instance);
-	const { list, affiliated } = await suggestableIn(manifest);
+export const suggest = async ({ positionals, flags }, { file = fileIndexIssue, listing } = {}) => {
+	const { config, manifest } = await targetInstance(flags.instance);
+	const { list, affiliated } = await suggestableIn(manifest, listing ?? listingFor(config));
 	const played = await instances.readPlayed(manifest.name);
-	const hours = markReached(played);
+	const mark = markReached(played);
 
 	if (positionals.length === 0) {
 		if (flags.json) {
 			info(
 				JSON.stringify(
-					{ instance: manifest.name, hours: hoursOf(played), mark: hours ?? null, mods: list.map(entry => entry.key) },
+					{
+						instance: manifest.name,
+						hours: hoursOf(played),
+						mark: mark ?? null,
+						ask: ASK_AT.includes(mark),
+						short: SHORT,
+						mods: list.map(entry => entry.key),
+					},
 					undefined,
 					'\t',
 				),
@@ -85,23 +113,22 @@ export const suggest = async ({ positionals, flags }, { file = fileIndexIssue } 
 			return 0;
 		}
 
-		info(
-			hours ? askToSuggest(manifest.name, hours) : `The mods of ${manifest.name} you could suggest go well together:`,
-		);
+		const shown = flags.all ? list : list.slice(0, SHORT);
 
-		for (const [index, entry] of list.entries()) info(`  ${paint.dim(String(index + 1).padStart(2))} ${entry.key}`);
+		info(mark ? askToSuggest(manifest.name, mark) : `The mods of ${manifest.name} you could suggest go well together:`);
+
+		for (const [index, entry] of shown.entries()) info(`  ${paint.dim(String(index + 1).padStart(2))} ${entry.key}`);
+
+		if (shown.length < list.length)
+			info(
+				paint.dim(
+					`  and ${list.length - shown.length} more, which pair with more already: ender suggest -i ${manifest.name} --all`,
+				),
+			);
 
 		info(paint.dim(`Name two or more, by number or name: ender suggest -i ${manifest.name} 1 3`));
 
 		return 0;
-	}
-
-	if (!hours) {
-		fail(
-			`Play ${manifest.name} for ${THANK_AT[0]} hours before suggesting its mods: it has ${hoursOf(played)}, and a suggestion counts for the hours behind it`,
-		);
-
-		return 1;
 	}
 
 	const { entries, unknown } = picked(list, positionals);
@@ -122,19 +149,14 @@ export const suggest = async ({ positionals, flags }, { file = fileIndexIssue } 
 
 	if (!holdsNewPair(entries, affiliated)) {
 		fail(
-			`${entries.map(entry => entry.key).join(' and ')} are already affiliated, by one author or by what they declare: suggest mods that are not`,
+			`${entries.map(entry => entry.key).join(' and ')} are already affiliated, by what they declare: suggest mods that are not`,
 		);
 
 		return 2;
 	}
 
-	const answer = suggestionAnswer({ mods: entries, hours });
+	const answer = suggestionAnswer({ mods: entries, hours: mark ?? 0 });
 	const filed = await file('suggest', answer);
-
-	await instances.writeSuggesting(manifest.name, {
-		...(await instances.readSuggesting(manifest.name)),
-		suggested: true,
-	});
 
 	if (flags.json) {
 		info(JSON.stringify({ answer, filed }, undefined, '\t'));

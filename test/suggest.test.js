@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { offerSuggesting, suggest } from '../src/commands/suggest';
 import { issueBody, suggestionAnswer, suggestionOf } from '../src/indexIssues';
 import * as instances from '../src/instance';
-import { markReached, picked, suggestable } from '../src/suggest';
+import { SHORT, markReached, picked, ranked, suggestable } from '../src/suggest';
 import { jar } from './jars';
 
 const HOUR = 3_600_000;
@@ -54,12 +54,53 @@ describe('the mods a player can suggest', () => {
 		).toEqual([]);
 	});
 
-	test('leave out a mod whose every partner is kept by the same owner, who can declare the pairing', () => {
+	test('keep two mods of one owner, who has not declared them together', () => {
 		const shaders = entry('github:iris/shaders');
-		const both = { ...table, 'shaders.jar': [{ id: 'shaders' }] };
 
-		expect(suggestable({ mods: [iris, shaders] }, modsBy(both))).toEqual([]);
-		expect(suggestable({ mods: [iris, shaders, map] }, modsBy(both))).toEqual([iris, shaders, map]);
+		expect(suggestable({ mods: [iris, shaders] }, modsBy({ ...table, 'shaders.jar': [{ id: 'shaders' }] }))).toEqual([
+			iris,
+			shaders,
+		]);
+	});
+
+	test('come first when the index can least tell they go with anything: fewest of their owner, relations and stars', () => {
+		const list = ['github:big/sodium', 'github:me/a', 'github:me/b', 'github:lone/gem', 'github:lib/glue'].map(key =>
+			entry(key),
+		);
+		const listing = [
+			{ repo: 'big/sodium', stars: 5000, usedBy: 100 },
+			{ repo: 'me/a', stars: 10 },
+			{ repo: 'me/b', stars: 12 },
+			{ repo: 'lone/gem', stars: 11 },
+			{ repo: 'lib/glue', stars: 11, suggests: ['github:Big/Sodium'] },
+			{ repo: 'other/x', suggests: ['github:lib/glue'] },
+		];
+
+		expect(ranked(list, listing).map(found => found.key)).toEqual([
+			'github:lone/gem',
+			'github:me/a',
+			'github:lib/glue',
+			'github:me/b',
+			'github:big/sodium',
+		]);
+		expect(
+			ranked(
+				['github:x/used', 'github:y/suggested', 'github:z/plain'].map(key => entry(key)),
+				[
+					{ repo: 'x/used', stars: 5, usedBy: 5 },
+					{ repo: 'y/suggested', stars: 5 },
+					{ repo: 'z/plain', stars: 5 },
+					{ repo: 'q/other', suggests: ['github:y/suggested'] },
+				],
+			).map(found => found.key),
+		).toEqual(['github:z/plain', 'github:y/suggested', 'github:x/used']);
+		expect(ranked(list).map(found => found.key)).toEqual([
+			'github:big/sodium',
+			'github:lone/gem',
+			'github:lib/glue',
+			'github:me/a',
+			'github:me/b',
+		]);
 	});
 
 	test('are picked by number, key, repository or name, and say which names matched none', () => {
@@ -93,12 +134,13 @@ describe('the mods a player can suggest', () => {
 		});
 	});
 
-	test('read no suggestion of one mod, with hours that are not a mark, or with anything else written in', () => {
+	test('read no suggestion of one mod, with hours that are neither a mark nor none, or with anything else written in', () => {
 		const body = (mods, hours) => issueBody('suggest', { Mods: mods, Hours: hours });
 
 		expect(suggestionOf(body('github:a/b', '10'))).toBeUndefined();
 		expect(suggestionOf(body('github:a/b\ngithub:c/d', '12'))).toBeUndefined();
 		expect(suggestionOf(body('github:a/b\ngithub:c/d\nmy whole modlist', '10'))).toBeUndefined();
+		expect(suggestionOf(body('github:a/b\ngithub:c/d', '0'))).toEqual({ mods: ['github:a/b', 'github:c/d'], hours: 0 });
 		expect(suggestionOf(body('github:a/b\ngithub:c/d', '100'))).toEqual({
 			mods: ['github:a/b', 'github:c/d'],
 			hours: 100,
@@ -152,65 +194,89 @@ describe('ender suggest', () => {
 		return manifest;
 	};
 
+	const none = async () => [];
+
 	test('lists the mods to suggest, as lines and as JSON', async () => {
 		await survival(12 * HOUR);
 
-		expect(await suggest({ positionals: [], flags: { instance: 'survival' } })).toBe(0);
+		expect(await suggest({ positionals: [], flags: { instance: 'survival' } }, { listing: none })).toBe(0);
 		expect(lines(printed)).toContain("You've played 10 hours on survival now");
 		expect(lines(printed)).toContain(' 3 codeberg:me/minimap');
 
 		printed.mockClear();
-		await suggest({ positionals: [], flags: { instance: 'survival', json: true } });
+		await suggest({ positionals: [], flags: { instance: 'survival', json: true } }, { listing: none });
 		expect(JSON.parse(lines(printed))).toEqual({
 			instance: 'survival',
 			hours: 12,
 			mark: 10,
+			ask: false,
+			short: SHORT,
 			mods: ['github:caffeine/sodium', 'github:iris/iris', 'codeberg:me/minimap'],
 		});
 	});
 
-	test('files the picked mods with the mark, and nothing before the first mark or for a mod not offered', async () => {
+	test('lists the first few and says how to see the rest, which --all lists', async () => {
+		await survival(0);
+		const many = Array.from({ length: SHORT + 3 }, (_, at) => entry(`github:owner${at}/mod${at}`));
+
+		await instances.writeLock('survival', { mods: many });
+		expect(await suggest({ positionals: [], flags: { instance: 'survival' } }, { listing: none })).toBe(0);
+		expect(lines(printed)).toContain(`${SHORT} github:owner${SHORT - 1}/mod${SHORT - 1}`);
+		expect(lines(printed)).not.toContain(`github:owner${SHORT}/mod${SHORT}`);
+		expect(lines(printed)).toContain('and 3 more, which pair with more already: ender suggest -i survival --all');
+
+		printed.mockClear();
+		await suggest({ positionals: [], flags: { instance: 'survival', all: true } }, { listing: none });
+		expect(lines(printed)).toContain(`github:owner${SHORT + 2}/mod${SHORT + 2}`);
+		expect(lines(printed)).not.toContain('more, which pair');
+	});
+
+	test('files the picked mods at any hour, with the mark reached or none, and nothing for a mod not offered', async () => {
 		const filed = [];
 		const file = async (kind, answer) => {
 			filed.push([kind, answer]);
 
 			return { number: 7, url: 'https://github.com/fatlard1993/ender-index/issues/7' };
 		};
+		const run = names => suggest({ positionals: names, flags: { instance: 'survival' } }, { file, listing: none });
 
 		await survival(3 * HOUR);
-		expect(await suggest({ positionals: ['1', '3'], flags: { instance: 'survival' } }, { file })).toBe(1);
-		expect(lines(failed)).toContain('Play survival for 10 hours before suggesting');
-
-		await instances.addPlayed('survival', 50 * HOUR);
-		expect(await suggest({ positionals: ['sodium', 'fabric-api'], flags: { instance: 'survival' } }, { file })).toBe(2);
-		expect(await suggest({ positionals: ['sodium'], flags: { instance: 'survival' } }, { file })).toBe(2);
-		expect(await suggest({ positionals: ['sodium', 'iris'], flags: { instance: 'survival' } }, { file })).toBe(2);
+		expect(await run(['sodium', 'fabric-api'])).toBe(2);
+		expect(await run(['sodium'])).toBe(2);
+		expect(await run(['sodium', 'iris'])).toBe(2);
 		expect(lines(failed)).toContain('are already affiliated');
 		expect(filed).toEqual([]);
 
-		expect(await suggest({ positionals: ['sodium', 'minimap'], flags: { instance: 'survival' } }, { file })).toBe(0);
-		expect(filed).toEqual([['suggest', { Mods: 'github:caffeine/sodium\ncodeberg:me/minimap', Hours: '50' }]]);
-		expect(await instances.readSuggesting('survival')).toEqual({ asked: false, suggested: true });
+		expect(await run(['sodium', 'minimap'])).toBe(0);
+		await instances.addPlayed('survival', 50 * HOUR);
+		expect(await run(['iris', 'minimap'])).toBe(0);
+		expect(filed).toEqual([
+			['suggest', { Mods: 'github:caffeine/sodium\ncodeberg:me/minimap', Hours: '0' }],
+			['suggest', { Mods: 'github:iris/iris\ncodeberg:me/minimap', Hours: '50' }],
+		]);
 	});
 
-	test('offers itself at a mark once, and again only to a player who took it up', async () => {
+	test('offers itself at 50 and 100 hours, once each, and at no other mark', async () => {
 		const manifest = await survival(10 * HOUR);
 		const notified = [];
 		const notify = async title => notified.push(title);
+		const offer = hours => offerSuggesting(manifest, {}, hours, notify, { listing: none });
 
-		expect(await offerSuggesting(manifest, 10, notify)).toBe(true);
+		expect(await offer(10)).toBe(false);
+		expect(await offer(50)).toBe(true);
 		expect(lines(printed)).toContain('ender suggest -i survival');
-		expect(await offerSuggesting(manifest, 50, notify)).toBe(false);
-
-		await instances.writeSuggesting('survival', { asked: true, suggested: true });
-		expect(await offerSuggesting(manifest, 100, notify)).toBe(true);
+		expect(await offer(50)).toBe(false);
+		expect(await offer(100)).toBe(true);
+		expect(await offer(250)).toBe(false);
 		expect(notified).toHaveLength(2);
+		expect(await instances.readSuggesting('survival')).toEqual({ asked: [50, 100] });
 	});
 
 	test('offers nothing when fewer than two mods could be suggested', async () => {
-		const manifest = await survival(10 * HOUR);
+		const manifest = await survival(50 * HOUR);
 
-		expect(await offerSuggesting(manifest, 10, undefined, { list: [entry('github:a/b')] })).toBe(false);
-		expect(await instances.readSuggesting('survival')).toEqual({ asked: false, suggested: false });
+		await instances.writeLock('survival', { mods: [entry('github:a/b')] });
+		expect(await offerSuggesting(manifest, {}, 50, undefined, { listing: none })).toBe(false);
+		expect(await instances.readSuggesting('survival')).toEqual({ asked: [] });
 	});
 });

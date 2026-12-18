@@ -170,7 +170,7 @@ const startClient = async (manifest, config, settings, flags, notify) => {
 
 	if (mark) {
 		await thankTheMakers(manifest, config, mark, notify);
-		await offerSuggesting(manifest, mark, notify).catch(error =>
+		await offerSuggesting(manifest, config, mark, notify).catch(error =>
 			warn(`ender could not read which of ${manifest.name}'s mods to offer for suggesting: ${error.message}`),
 		);
 	}

@@ -118,7 +118,7 @@ export const addPlayed = async (name, ms) => {
 };
 
 /** Whether ender has asked a player to suggest an instance's mods to the index, and whether they ever did. */
-export const readSuggesting = async name => readJson(suggestingPath(name), { asked: false, suggested: false });
+export const readSuggesting = async name => readJson(suggestingPath(name), { asked: [] });
 
 export const writeSuggesting = async (name, state) => writeJson(suggestingPath(name), state);
 

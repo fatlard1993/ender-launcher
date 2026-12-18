@@ -26,7 +26,7 @@ Players see who they are supporting:
 
 - `ender support` lists the authors of an instance's mods, with a link for each way they take support.
 - When you close the game after 10 hours in an instance, and again at 50, 100 and later, ender says how many authors of its mods take support. The instance's card in `ender web` names them.
-- At the same marks, ender offers `ender suggest`: it lists the mods you play together whose authors have not said they go together, and you can tell other players, through the index, which of them really complement each other. Only the mods you pick are sent, with the hours you had played, as your GitHub account; ender asks once, and asks again later only if you took it up.
+- At 50 and 100 hours, ender offers `ender suggest`: it lists the mods you play together whose authors have not said they go together, least known first, and you can tell other players, through the index, which of them really complement each other. Only the mods you pick are sent, with the hours you had played, as your GitHub account. You can run it any time, not only when asked.
 - `ender share` sends your screenshot, and the story behind it, to the pages of the mods it shows.
 - An author runs `ender submit gh:owner/repo` to have the index list a mod within minutes.
 

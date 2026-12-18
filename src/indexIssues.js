@@ -143,14 +143,18 @@ export const suggestionAnswer = ({ mods, hours }) => ({
 	Hours: String(hours),
 });
 
-/** A suggestion read back from its issue's body: its mods by key, two or more, and its hours; undefined when it is not one. */
+/**
+ * A suggestion read back from its issue's body: its mods by key, two or more, and its hours, a mark of play or none;
+ * undefined when it is not one.
+ */
 export const suggestionOf = body => {
 	const section = heading => body?.match(new RegExp(`### ${heading}\\s*\\n([\\s\\S]*?)(?=\\n### |$)`))?.[1].trim();
 	const lines = (section('Mods') ?? '').split('\n').map(line => line.trim());
 	const mods = [...new Set(lines.filter(line => /^(github|codeberg|gitlab):[^\s]+$/.test(line)))];
 	const hours = Number(section('Hours'));
 
-	if (mods.length < 2 || mods.length !== lines.filter(Boolean).length || !THANK_AT.includes(hours)) return undefined;
+	if (mods.length < 2 || mods.length !== lines.filter(Boolean).length || !(hours === 0 || THANK_AT.includes(hours)))
+		return undefined;
 
 	return { mods, hours };
 };

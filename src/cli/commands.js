@@ -1,6 +1,7 @@
 import * as accountCommands from '../commands/account';
 import * as crashCommands from '../commands/crash';
 import * as suggestCommands from '../commands/suggest';
+import { SHORT } from '../suggest';
 import * as desktopCommands from '../commands/desktop';
 import * as instanceCommands from '../commands/instances';
 import * as keptCommands from '../commands/kept';
@@ -272,6 +273,7 @@ export const commands = {
 			...instanceFlag,
 			json: { type: 'boolean', description: 'Print the mods to suggest, or the issue filed, as JSON' },
 			names: { type: 'boolean', description: 'Print the mods to suggest, one key a line' },
+			all: { type: 'boolean', description: `List every mod to suggest, not only the first ${SHORT}` },
 		},
 		run: suggestCommands.suggest,
 	},
