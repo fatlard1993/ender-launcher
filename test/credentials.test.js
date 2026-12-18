@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 
-import { useStore } from '../src/secrets';
+import { STORE_NAME, useStore } from '../src/secrets';
 import { memoryStore, unreachableStore } from './secrets';
 
 let home;
@@ -169,7 +169,7 @@ describe('Microsoft sign ins', () => {
 		const { status } = await import('../src/commands/account');
 
 		await accounts.writeAccounts({ active: 'Ada', accounts: { Ada: ada() } });
-		expect((await printed(status)).text).toMatch(/sign ins +kept in the/);
+		expect((await printed(status)).text).toMatch(new RegExp(`sign ins +kept in ${RegExp.escape(STORE_NAME)}`));
 
 		useStore(unreachableStore('libsecret not available'));
 		await printed(() => accounts.writeAccounts({ active: 'Ada', accounts: { Ada: ada() } }));
@@ -250,6 +250,6 @@ describe('the GitHub token', () => {
 		const listed = await printed(() => configCommand({ positionals: [] }));
 
 		for (const { text } of [set, read, listed]) expect(text).not.toContain(GITHUB);
-		expect(listed.text).toMatch(/githubToken +kept in the/);
+		expect(listed.text).toMatch(new RegExp(`githubToken +kept in ${RegExp.escape(STORE_NAME)}`));
 	});
 });

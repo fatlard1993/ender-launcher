@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
@@ -24,7 +24,7 @@ let home;
 let previous;
 
 beforeEach(async () => {
-	home = await mkdtemp(join(tmpdir(), 'ender-sandbox-'));
+	home = await realpath(await mkdtemp(join(tmpdir(), 'ender-sandbox-')));
 	previous = process.env.ENDER_HOME;
 	process.env.ENDER_HOME = join(home, '.local/share/ender-launcher');
 });
@@ -49,7 +49,7 @@ const system = {
 const bindsIn = args =>
 	args.flatMap((arg, at) => (/^--(?:ro-|dev-)?bind(?:-try)?$/.test(arg) ? [`${arg} ${args[at + 1]}`] : []));
 
-describe("bubblewrap's arguments", () => {
+describe.skipIf(process.platform === 'win32')("bubblewrap's arguments", () => {
 	const gameDir = () => join(home, 'game');
 	const args = () =>
 		bubblewrapArguments({
@@ -141,7 +141,7 @@ describe('the Java a sandbox shows the game', () => {
 	});
 });
 
-describe('what of a Linux system the sandbox shows the game', () => {
+describe.skipIf(process.platform === 'win32')('what of a Linux system the sandbox shows the game', () => {
 	const fakeFs = ({ links = {}, directories = [], resolv = '/etc/resolv.conf', dev = [] }) => ({
 		lstat: async path => {
 			if (path in links) return { isSymbolicLink: () => true, isDirectory: () => false };
@@ -232,9 +232,9 @@ describe('the sandbox setting', () => {
 	});
 
 	test('turned off, it names what a mod could then reach', () => {
-		const lines = reachableWithout('/home/player').join('\n');
+		const lines = reachableWithout(join('/home', 'player')).join('\n');
 
-		expect(lines).toContain('/home/player/.ssh');
+		expect(lines).toContain(join('/home', 'player', '.ssh'));
 		expect(lines).toContain('browsers');
 		expect(lines).toContain('accounts.json');
 	});
