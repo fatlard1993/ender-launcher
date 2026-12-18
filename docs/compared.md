@@ -4,7 +4,7 @@
 | --- | --- | --- | --- |
 | What it is | one program for the terminal, with a page in the browser | a desktop app | a desktop app |
 | Where mods come from | their own releases on GitHub, Codeberg or GitLab, through the [ender index](https://fatlard1993.github.io/ender-index/), and Modrinth and CurseForge | Modrinth and CurseForge | its own store |
-| What a mod's code can reach | shown on its index page and by `ender scan`; a jar that reads other programs' logins is held back until you say | not shown | not shown |
+| What a mod's code can reach | shown on its index page and by `ender scan`, before it is installed; a jar that reads other programs' logins is held back until you say | not shown | not shown; the Modrinth App can run an instance in a sandbox, which keeps its mods from browser and Discord data, SSH keys and other launchers' logins while it plays |
 | One pack across a household | `ender follow`: no account and no service, a file in a gist or repository you own, and every client and the server take its changes at launch | packwiz and a pre-launch command, set up per instance | Modrinth's shared instances, with a Modrinth account for every player; a server through Modrinth's own server listings or hosting |
 
 **Keeping a group on one pack.** In ender the pack is the whole arrangement: a small file in a gist or a repository you own. Nobody signs up for anything, there is no member list to manage, the server follows the same file as the clients, and the mods in it can come from their authors' own releases as well as Modrinth and CurseForge. Anyone can read the file, fork it, or hold an older version of it.
