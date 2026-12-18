@@ -20,7 +20,10 @@ export const assertSandboxSetting = (key, raw) => {
 export const sandboxSettingFor = (manifest, config, { flag } = {}) => {
 	if (flag === false) return { setting: 'off', by: 'for this launch, by --no-sandbox' };
 	if (manifest.sandbox) {
-		return { setting: manifest.sandbox, by: `for ${manifest.name} ("ender set sandbox on" turns it back on)` };
+		return {
+			setting: manifest.sandbox,
+			by: `for ${manifest.name} ("ender set sandbox auto -i ${manifest.name}" turns it back on)`,
+		};
 	}
 	if (config.sandbox) {
 		return { setting: config.sandbox, by: 'in ender config ("ender config sandbox auto" turns it back on)' };

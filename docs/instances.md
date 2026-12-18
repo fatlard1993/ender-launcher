@@ -62,7 +62,7 @@ The rest of your home folder is an empty one that is gone when the game closes: 
 ```
 :: Sandboxed by bubblewrap: its mods write only to ~/.local/share/ender-launcher/instances/survival/game, and the rest of your home folder is hidden from them
 !! Not sandboxed: bubblewrap is not installed; "sudo apt install bubblewrap" installs it
-!! Not sandboxed: turned off for survival ("ender set sandbox on" turns it back on)
+!! Not sandboxed: turned off for survival ("ender set sandbox auto -i survival" turns it back on)
 ```
 
 The setting is `auto`, `on` or `off`, on an instance with `ender set sandbox` and for every instance with `ender config sandbox`; an instance's own wins. `auto`, the default, sandboxes wherever a sandbox can be made: ender first starts the same sandbox with nothing in it, and where bubblewrap is missing or the system will not let it make one, the game launches without, and the line says why and how to install it. `on` launches only sandboxed, and where no sandbox can be made it says why and does not launch. `off` launches without, and turning it off lists what any mod in the instance could then reach. If a sandboxed game crashes, ender says so beside the crash, and `ender launch --no-sandbox` runs it once without, to see whether the sandbox is why.

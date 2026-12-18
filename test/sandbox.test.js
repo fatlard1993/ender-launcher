@@ -231,6 +231,13 @@ describe('the sandbox setting', () => {
 		expect(sandboxSettingFor({ name: 'pack' }, {})).toEqual({ setting: 'auto', by: 'by default' });
 	});
 
+	test('turned off for an instance, it says the command that turns auto back on for that instance', () => {
+		expect(sandboxSettingFor({ name: 'survival', sandbox: 'off' }, {})).toEqual({
+			setting: 'off',
+			by: 'for survival ("ender set sandbox auto -i survival" turns it back on)',
+		});
+	});
+
 	test('turned off, it names what a mod could then reach', () => {
 		const lines = reachableWithout(join('/home', 'player')).join('\n');
 
