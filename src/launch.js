@@ -8,6 +8,7 @@ import { addPlayed, readLock } from './instance';
 import { launchLogFor, recordLaunch, writeLastGood } from './instance/history';
 import { selectJava } from './java';
 import { paths } from './paths';
+import { plainLog } from './gameLog';
 import { TOKEN_LEFT_OUT, redact, redactingStream } from './redact';
 import { contain, gameBinds, prepareBinds } from './sandbox';
 import { detail, done, fail, info, paint, step, warn } from './out';
@@ -184,7 +185,7 @@ export const launch = async (plan, instance, options) => {
 
 /**
  * Runs the game with its output printed where ender prints, and copied into `logPath` as it comes, when given one,
- * with each of `secrets` left out of both; answers how it ended.
+ * with each of `secrets` left out of both and the game's log as plain lines; answers how it ended.
  */
 export const runCopying = async (
 	command,
@@ -193,13 +194,8 @@ export const runCopying = async (
 	{ out = process.stdout, err = process.stderr, secrets = [] } = {},
 ) => {
 	const log = logPath ? Bun.file(logPath).writer() : undefined;
-	const copied = log !== undefined || secrets.length > 0;
-	const child = Bun.spawn(command, {
-		cwd,
-		env,
-		stdio: ['inherit', copied ? 'pipe' : 'inherit', copied ? 'pipe' : 'inherit'],
-	});
-	const copy = async (stream, to) => {
+	const child = Bun.spawn(command, { cwd, env, stdio: ['inherit', 'pipe', 'pipe'] });
+	const copy = async (stream, to, plain) => {
 		const redacting = redactingStream(secrets);
 		const write = bytes => {
 			if (bytes.length === 0) return;
@@ -207,15 +203,16 @@ export const runCopying = async (
 			to.write(bytes);
 			log?.write(bytes);
 		};
+		const pass = bytes =>
+			write(plain ? Buffer.from(plain.push(Buffer.from(bytes).toString('latin1')), 'latin1') : bytes);
 
-		for await (const chunk of stream) write(redacting.push(chunk));
+		for await (const chunk of stream) pass(redacting.push(chunk));
 
-		write(redacting.end());
+		pass(redacting.end());
+
+		if (plain) write(Buffer.from(plain.end(), 'latin1'));
 	};
-	const [code] = await Promise.all([
-		child.exited,
-		...(copied ? [copy(child.stdout, out), copy(child.stderr, err)] : []),
-	]);
+	const [code] = await Promise.all([child.exited, copy(child.stdout, out, plainLog()), copy(child.stderr, err)]);
 
 	await log?.end();
 

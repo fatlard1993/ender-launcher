@@ -54,6 +54,7 @@ Each release's notes, newest first. A release is published with its section here
 
 - ender's own git, which brings a checkout up to date, runs in the folder it names even when ender was started from a git hook or a rebase, which would otherwise point it at that repository.
 - `ender web` shows a failed command's words without the marks it prints for a terminal.
+- `ender launch` prints the game's log as the plain lines the game keeps in `logs/latest.log`, where it printed the XML Mojang's logging config writes for a launcher to read, and the launch log `ender crash` reads holds the same lines.
 
 ## 0.4.8
 
