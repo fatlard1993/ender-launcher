@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 
 import { desktopNotifier, fromDesktop } from '../src/notify';
-import { AlreadyRunning, claimLaunch, gameRunningIn, holderAlive } from '../src/running';
+import { AlreadyRunning, claimLaunch, gameRunningIn, holderAlive, ownPid } from '../src/running';
 
 let root, proc, gameDir, path;
 
@@ -108,6 +108,19 @@ describe('gameRunningIn', () => {
 
 	test('answers nothing where there is no /proc', async () => {
 		expect(await gameRunningIn(gameDir, join(root, 'absent'))).toBeUndefined();
+	});
+});
+
+describe('ownPid', () => {
+	test("a sandboxed game names its window by its pid inside the sandbox, the last of NSpid's", async () => {
+		await mkdir(join(proc, '4242'));
+		await writeFile(join(proc, '4242', 'status'), 'Name:\tjava\nNSpid:\t4242\t3\n');
+		await mkdir(join(proc, '4300'));
+		await writeFile(join(proc, '4300', 'status'), 'Name:\tjava\nNSpid:\t4300\n');
+
+		expect(await ownPid(4242, proc)).toBe(3);
+		expect(await ownPid(4300, proc)).toBe(4300);
+		expect(await ownPid(4400, proc)).toBe(4400);
 	});
 });
 

@@ -119,12 +119,24 @@ export const claimLaunch = async (name, gameDir, { proc = '/proc', path = runnin
 	return release;
 };
 
+/**
+ * The pid a process knows itself by, which is what it names its windows with: inside a sandbox's own pid namespace,
+ * not the one the system lists it under.
+ */
+export const ownPid = async (pid, proc = '/proc') => {
+	const status = await readFile(`${proc}/${pid}/status`, 'utf8').catch(() => '');
+	const nested = /^NSpid:\s+(.+)$/m.exec(status)?.[1].trim().split(/\s+/);
+
+	return nested ? Number(nested.at(-1)) : pid;
+};
+
 /** Brings the game's window to the front where xdotool can; answers whether it did. */
-export const raiseWindow = async (pid, { run = Bun.spawn } = {}) => {
+export const raiseWindow = async (pid, { run = Bun.spawn, proc = '/proc' } = {}) => {
 	if (process.platform !== 'linux' || !process.env.DISPLAY) return false;
 
 	try {
-		const child = run(['xdotool', 'search', '--limit', '1', '--pid', String(pid), 'windowactivate'], {
+		const windowPid = await ownPid(pid, proc);
+		const child = run(['xdotool', 'search', '--limit', '1', '--pid', String(windowPid), 'windowactivate'], {
 			stdout: 'ignore',
 			stderr: 'ignore',
 		});
