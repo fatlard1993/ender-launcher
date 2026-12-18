@@ -14,15 +14,35 @@ const PLATFORM_NAMES = {
 	lfx_crowdfunding: 'LFX Crowdfunding',
 };
 
+/** A link as a reader would call it the same one: no scheme, no www, no trailing slash, any case. */
+const sameLink = url =>
+	url
+		.toLowerCase()
+		.replace(/^https?:\/\/(www\.)?/, '')
+		.replace(/\/+$/, '');
+
+/** The account a link names, its last path segment: ko-fi.com/someone is someone's. */
+const accountOf = url => new URL(url).pathname.split('/').filter(Boolean).at(-1);
+
 /**
  * How an index entry's author takes support, each named for where it leads: a custom link by its site, which is the
- * author's say, not the index's.
+ * author's say, not the index's. A link given twice is listed once, and two accounts on one platform are told apart by
+ * the names their links give.
  */
-export const supportOf = entry =>
-	(entry.funding ?? []).map(({ platform, url }) => ({
-		url,
-		label: PLATFORM_NAMES[platform] ?? new URL(url).hostname.replace(/^www\./, ''),
-	}));
+export const supportOf = entry => {
+	const seen = new Set();
+	const links = (entry.funding ?? [])
+		.filter(({ url }) => !seen.has(sameLink(url)) && seen.add(sameLink(url)))
+		.map(({ platform, url }) => ({
+			url,
+			label: PLATFORM_NAMES[platform] ?? new URL(url).hostname.replace(/^www\./, ''),
+		}));
+	const shared = label => links.filter(link => link.label === label).length > 1;
+
+	return links.map(link =>
+		shared(link.label) && accountOf(link.url) ? { ...link, label: `${link.label} ${accountOf(link.url)}` } : link,
+	);
+};
 
 /** Whose a repository is, as its host spells the owner. */
 export const ownerName = entry => entry.repo.split('/')[0];
