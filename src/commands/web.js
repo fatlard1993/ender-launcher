@@ -19,6 +19,7 @@ import { organizationsOf, signedInAs } from '../githubAccount';
 import { fileIndexIssue, modLink } from '../indexIssues';
 import { redact } from '../redact';
 import { setStar, starredRepositories } from '../stars';
+import { outsideGit } from '../gitOutside';
 import { REPOSITORY, gistOf } from './packSource';
 import { KEPT_BY, appBundleOf, isCompiled, latestRelease, whoUpgrades } from './upgrade';
 
@@ -99,7 +100,7 @@ export const installedWhere = () => ({
 /** The commit a checkout is at and the version its package.json names, read now; undefined where git cannot say. */
 export const checkoutNow = async (folder = join(import.meta.dir, '..', '..')) => {
 	try {
-		const { code, stdout } = await collect(['git', '-C', folder, 'rev-parse', 'HEAD']);
+		const { code, stdout } = await collect(['git', '-C', folder, 'rev-parse', 'HEAD'], { env: outsideGit() });
 
 		if (code !== 0) return undefined;
 

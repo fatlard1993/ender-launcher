@@ -247,6 +247,7 @@ module.exports = {
 		'quiltmc',
 		'readlink',
 		'realpath',
+		'rebase',
 		'reimplement',
 		'repo',
 		'repos',

@@ -3,12 +3,13 @@ import { dirname } from 'node:path';
 import { version } from '../package.json';
 import { KEPT_BY, latestRelease, upgrade, whoUpgrades } from './commands/upgrade';
 import { detail, step, warn } from './out';
+import { outsideGit } from './gitOutside';
 
 /** Set on the launch an upgrade starts again, so the new ender does not upgrade and start again in turn. */
 export const UPGRADED = 'ENDER_UPGRADED';
 
 const git = async (directory, args) => {
-	const run = Bun.spawn(['git', '-C', directory, ...args], { stdout: 'pipe', stderr: 'pipe' });
+	const run = Bun.spawn(['git', '-C', directory, ...args], { stdout: 'pipe', stderr: 'pipe', env: outsideGit() });
 	const [out, err] = await Promise.all([new Response(run.stdout).text(), new Response(run.stderr).text()]);
 
 	if ((await run.exited) !== 0) throw new Error(err.trim() || `git ${args[0]} failed`);
