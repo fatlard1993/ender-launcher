@@ -64,6 +64,23 @@ describe('account storage', () => {
 		expect(mode).toBe(0o600);
 	});
 
+	test.skipIf(process.platform === 'win32')(
+		'is readable only by its owner from its first byte, under the umask most systems set',
+		async () => {
+			const accounts = await accountsModule();
+			// A file is made readable by everyone under it; nothing narrows accounts.json after it is written.
+			const umask = process.umask(0o022);
+
+			try {
+				await accounts.writeAccounts({ active: undefined, accounts: {} });
+			} finally {
+				process.umask(umask);
+			}
+
+			expect((await stat(join(home, 'accounts.json'))).mode & 0o777).toBe(0o600);
+		},
+	);
+
 	test('choosing an account that is not there names the mistake', async () => {
 		const accounts = await accountsModule();
 

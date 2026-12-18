@@ -233,6 +233,25 @@ describe('the GitHub token', () => {
 		},
 	);
 
+	test.skipIf(process.platform === 'win32')(
+		'kept in config.json for want of a store is readable only by its owner from its first byte, under the umask most systems set',
+		async () => {
+			useStore(unreachableStore());
+
+			const { updateConfig } = await config();
+			// A file is made readable by everyone under it; nothing narrows config.json after it is written.
+			const umask = process.umask(0o022);
+
+			try {
+				await printed(() => updateConfig({ githubToken: GITHUB }));
+			} finally {
+				process.umask(umask);
+			}
+
+			expect((await stat(join(home, 'config.json'))).mode & 0o777).toBe(0o600);
+		},
+	);
+
 	test('unset is taken out of the store', async () => {
 		const { readConfig, updateConfig } = await config();
 

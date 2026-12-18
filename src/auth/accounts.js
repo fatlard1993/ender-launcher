@@ -1,6 +1,4 @@
-import { chmod } from 'node:fs/promises';
-
-import { readJson, writeJson } from '../json';
+import { OWNER_ONLY, readJson, writeJson } from '../json';
 import { detail, warn } from '../out';
 import { paths } from '../paths';
 import { STORE_NAME, forgetSecret, keepSecret, readSecret, storeProblem } from '../secrets';
@@ -67,10 +65,11 @@ export const writeAccounts = async store => {
 		);
 	}
 
-	await writeJson(accountsPath(), { ...rest, ...(problem ? { keptInFileBecause: problem } : {}), accounts });
-
-	// What is left in the file is account credentials when there is no store; nobody else on the machine needs them.
-	await chmod(accountsPath(), 0o600).catch(() => {});
+	await writeJson(
+		accountsPath(),
+		{ ...rest, ...(problem ? { keptInFileBecause: problem } : {}), accounts },
+		{ mode: OWNER_ONLY },
+	);
 
 	return store;
 };

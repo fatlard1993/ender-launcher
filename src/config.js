@@ -1,8 +1,6 @@
-import { chmod } from 'node:fs/promises';
-
 import { sayIfNewer } from './format';
 import { paths } from './paths';
-import { readJson, writeJson } from './json';
+import { OWNER_ONLY, readJson, writeJson } from './json';
 import { warn } from './out';
 import { STORE_NAME, forgetSecret, keepSecret, readSecret, storeProblem } from './secrets';
 
@@ -45,9 +43,7 @@ const tokenFields = saved => Object.fromEntries(Object.entries(saved).filter(([k
 
 /** Writes config.json, owner-only while it holds a GitHub token, as it does when there is no store to hold it. */
 const writeSaved = async saved => {
-	await writeJson(paths.config, saved);
-
-	if (saved.githubToken !== undefined) await chmod(paths.config, 0o600).catch(() => {});
+	await writeJson(paths.config, saved, saved.githubToken === undefined ? {} : { mode: OWNER_ONLY });
 };
 
 const readSaved = async () => {
