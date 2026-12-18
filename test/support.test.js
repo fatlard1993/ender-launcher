@@ -33,4 +33,22 @@ describe('how an author takes support', () => {
 			{ url: 'https://patreon.com/someone', label: 'Patreon' },
 		]);
 	});
+
+	test('leaves out a link that is not a web address, and lists the rest', () => {
+		expect(
+			supportOf({
+				funding: [
+					{ platform: 'ko_fi', url: 'https://ko-fi.com/someone' },
+					{ platform: 'ko_fi', url: 'ko-fi dot com slash someone' },
+					{ platform: 'custom', url: 'not a link' },
+					{ platform: 'custom', url: 'javascript:alert(1)' },
+					{ platform: 'patreon' },
+					{ platform: 'patreon', url: 'https://patreon.com/someone' },
+				],
+			}),
+		).toEqual([
+			{ url: 'https://ko-fi.com/someone', label: 'Ko-fi' },
+			{ url: 'https://patreon.com/someone', label: 'Patreon' },
+		]);
+	});
 });
