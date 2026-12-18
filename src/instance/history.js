@@ -53,13 +53,16 @@ const appendLine = async (path, value) => {
 /** Every sync that changed an instance's mods, oldest first. */
 export const readHistory = name => readLines(historyPath(name));
 
-/** Notes what a sync changed in an instance's mods, and by what cause; a sync that changed nothing is not noted. */
-export const recordSync = async (name, before, after, { cause = 'sync', at = new Date(), pack } = {}) => {
+/**
+ * Notes what a sync changed in an instance's mods, and by what cause, with the game version it `moved` between if it
+ * did; a sync that changed neither is not noted.
+ */
+export const recordSync = async (name, before, after, { cause = 'sync', at = new Date(), pack, moved } = {}) => {
 	const changes = lockChanges(before, after);
 
-	if (isEmpty(changes)) return undefined;
+	if (isEmpty(changes) && !moved) return undefined;
 
-	const entry = { at: at.toISOString(), cause, ...(pack ? { pack } : {}), ...changes };
+	const entry = { at: at.toISOString(), cause, ...(pack ? { pack } : {}), ...(moved ? { moved } : {}), ...changes };
 
 	await appendLine(historyPath(name), entry);
 

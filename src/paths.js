@@ -63,3 +63,6 @@ export const launchesPath = name => join(instanceDir(name), 'launches.jsonl');
 export const launchLogsDir = name => join(instanceDir(name), 'launches');
 
 export const lastGoodPath = name => join(instanceDir(name), 'last-good.json');
+
+/** What undoing an instance's newest changes takes: the state before each, and the jars each had. */
+export const undoDir = name => join(instanceDir(name), 'undo');

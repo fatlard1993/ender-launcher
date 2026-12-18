@@ -34,7 +34,7 @@ export const checksumOf = (value, algorithm = 'sha1') => {
  */
 const isContentAddressed = (path, checksum) => checksum !== undefined && basename(path) === checksum.value;
 
-const isIntact = async (path, checksum, size) => {
+export const isIntact = async (path, checksum, size) => {
 	const file = Bun.file(path);
 
 	if (!(await file.exists())) return false;

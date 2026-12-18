@@ -28,7 +28,8 @@ import {
 } from '../mods';
 import { done, fail, info, paint, plural, step, warn } from '../out';
 import { paths } from '../paths';
-import { lockChanges, recordSync } from '../instance/history';
+import { lockChanges } from '../instance/history';
+import { keepJars, keepManifest, noteSync } from '../instance/undo';
 import { UPDATE_WAITING, wouldChange } from '../review';
 import { ownOf, withOwn } from '../instance/own';
 import { KINDS, reportAssets, syncAssets } from '../mods/assets';
@@ -79,6 +80,12 @@ export const syncInstance = async (manifest, config, { withDependencies = true, 
 	await mkdir(directory, { recursive: true });
 
 	const lock = await instances.readLock(manifest.name);
+
+	// Kept before the sync replaces any, as what `ender undo` puts back
+	await keepJars(manifest.name, lock.mods, directory).catch(error =>
+		warn(`The jars ${manifest.name} has now were not kept for ender undo: ${error.message}`),
+	);
+
 	const wanted = isWanted(manifest);
 	const result = await syncMods({
 		entries: manifest.mods.filter(wanted),
@@ -108,7 +115,11 @@ export const syncInstance = async (manifest, config, { withDependencies = true, 
 	const written = { ...lock, ...result.lock, ...(assets.assets ? { assets: assets.assets } : {}) };
 
 	await instances.writeLock(manifest.name, written);
-	await recordSync(manifest.name, lock, written, {
+	await noteSync({
+		name: manifest.name,
+		lockBefore: lock,
+		manifest,
+		lock: written,
 		cause: `ender ${process.argv.slice(2).join(' ')}`.trim(),
 		pack: manifest.pack && {
 			source: manifest.pack.source,
@@ -153,6 +164,7 @@ const followLoaderToMods = async (manifest, directory) => {
 
 	manifest.loader = { ...manifest.loader, version };
 	await instances.write(manifest);
+	await keepManifest(manifest);
 
 	info(
 		`  ${service.name} loader ${paint.dim(pinned)} -> ${paint.green(version)}, which ${asking.map(({ file }) => file).join(', ')} ${asking.length === 1 ? 'needs' : 'need'}`,

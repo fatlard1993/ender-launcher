@@ -13,6 +13,7 @@ ender clone <src> <name>     copy one under a new name
 ender explain                the launch plan, and where each piece of it came from
 ender crash                  why the newest launch crashed, and what to run
 ender history                every sync that changed its mods, newest first
+ender undo                   put its mods back as they were before the newest change
 ender delete <name>          remove it; --purge takes the game directory too
 ender kept                   the game directories deleted instances left behind
 ```
@@ -69,6 +70,14 @@ It knows the messages Fabric, Quilt, Forge, NeoForge, Mixin and Java print for a
 `ender suggest` tells the index which of an instance's mods really complement each other, so their pages can point other players to them. When you close the game after 50 hours in an instance, and again after 100, ender asks: it lists the mods you play together that are not yet affiliated, leaving out libraries (anything another mod there needs, or that you did not add yourself), mods the index does not list, and pairs declared to go together through `suggests`, `recommends` or an optional dependency. Two mods by one author can be suggested together. The list comes in the order your word helps most: first the mods the index knows least goes with anything, last those that already go with everything, ranked by how many other mods in the list share their author, how many relations the index holds for them, their stars, and how many packs install them. It shows the first 12; `--all` shows the rest. The same list is on the instance's card in `ender web`, with a box for each; the card opens on the question at 50 and 100 hours until you pick or say not now (`ender suggest --dismiss`), and otherwise keeps it a press away. Nothing is sent unless you pick, and you can pick at any time, not only when asked: `ender suggest -i <name> 1 3` names two or more by number or name, and files a public issue on the index as the GitHub account ender signs in with, saying only those mods' keys and the most hours you had played, as a mark (10, 50, 100 and on) or none before 10. `--json` and `--names` print the whole list for a program to read.
 
 `ender history` lists each sync that changed the mods, with the command that made it and the pack version it took. Both take `--json`, where `ender crash`'s `shareable` says whether `--share` would tell the index anything, and ender web serves them at `/api/instances/<name>/crash` and `/history`.
+
+## Undo
+
+`ender undo` puts an instance's mods back as they were before its newest change in `ender history`: the jars it had, and the parts of its manifest that decide them, which are its mods, the optional ones turned on, the pack it follows, its Minecraft version and its loader. Its memory, account and folders stay as they are. Each mod it declares with no version is pinned at the build put back, so a later sync keeps it there; `ender update` releases those pins as it releases any. A library ender added for another mod is not pinned, so a later sync may move it.
+
+Before every sync, ender keeps each jar the instance has in its `undo/` folder, linked where the disk allows so it takes no more room, and keeps the state before each of the newest 10 changes; a jar none of them had is let go. So an undo works offline: a jar it did not keep is fetched from where it came from, and one it can find nowhere is named with why, left out of the lock, and the undo exits 1. `ender sync` fetches those once their sources answer.
+
+An undo is a change of its own, so `ender undo` again puts back what it undid. `--to 3` steps back over the newest three changes at once. `--check` says what it would put back and from where, the jar ender kept, its source path, or a download, and changes nothing; `--json` says either for a program. A change ender noted before it began keeping what undoing takes says it cannot be undone rather than guessing. While the instance is starting or its game is open, an undo refuses and names it, as its jars are in use; `--check` still answers.
 
 ## Accounts
 

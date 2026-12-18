@@ -42,7 +42,7 @@ export const keySpelling = key => {
 	return spelled.startsWith('undefined') ? key : spelled;
 };
 
-const changeLines = changes => [
+export const changeLines = changes => [
 	...changes.changed.map(({ key, from, to }) => `~ ${keySpelling(key)} ${from} -> ${to}`),
 	...changes.added.map(({ key, version }) => `+ ${keySpelling(key)} ${version ?? ''}`.trimEnd()),
 	...changes.removed.map(({ key, version }) => `- ${keySpelling(key)} ${version ?? ''}`.trimEnd()),

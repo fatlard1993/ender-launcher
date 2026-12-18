@@ -11,6 +11,7 @@ import * as playCommands from '../commands/play';
 import * as serveCommands from '../commands/serve';
 import * as settingsCommands from '../commands/settings';
 import * as shareCommands from '../commands/share';
+import * as undoCommands from '../commands/undo';
 import * as upgradeCommands from '../commands/upgrade';
 import * as webCommands from '../commands/web';
 
@@ -304,6 +305,17 @@ export const commands = {
 			json: { type: 'boolean', description: 'Print the history as JSON, oldest first, for a program to read' },
 		},
 		run: crashCommands.history,
+	},
+	undo: {
+		summary: "Put an instance's mods back as they were before its newest change; again, and it is redone",
+		usage: 'ender undo [name] [--to n] [--check]',
+		flags: {
+			...instanceFlag,
+			to: { type: 'number', description: 'Step back this many changes at once, as ender history lists them' },
+			check: { type: 'boolean', description: 'Only say what it would put back, and from where' },
+			json: { type: 'boolean', description: 'Print what it undid, or would, as JSON' },
+		},
+		run: undoCommands.undo,
 	},
 	web: {
 		summary: 'Browse the index in your browser and manage your instances there: make, import, update, launch, publish',

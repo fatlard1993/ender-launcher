@@ -17,6 +17,7 @@ const GROUPS = [
 			'follow',
 			'revision',
 			'history',
+			'undo',
 			'support',
 			'suggest',
 			'share',
