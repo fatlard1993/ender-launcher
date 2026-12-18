@@ -16,6 +16,7 @@ import { done, fail, info, paint, plural, step, warn } from '../out';
 import { publishPack } from '../gist';
 import { fileIndexIssue } from '../indexIssues';
 import { paths } from '../paths';
+import { assertSandboxSetting, sayWhatModsReach } from '../sandbox';
 import { hoursOf } from '../played';
 import { ownLines, ownOf } from '../instance/own';
 import { specFor } from '../mods/spec';
@@ -229,6 +230,7 @@ const SETTABLE = new Set([
 	'window.width',
 	'window.height',
 	'reviewUpdates',
+	'sandbox',
 ]);
 
 export const set = async ({ positionals, flags }) => {
@@ -277,6 +279,8 @@ export const set = async ({ positionals, flags }) => {
 		if (raw !== 'true' && raw !== 'false') throw new Error('reviewUpdates is true or false');
 
 		manifest.reviewUpdates = raw === 'true';
+	} else if (key === 'sandbox') {
+		manifest.sandbox = raw === 'unset' ? undefined : assertSandboxSetting(key, raw);
 	} else if (NUMERIC[key]) {
 		const [group, field] = key.split('.');
 		const value = Number(raw);
@@ -289,6 +293,8 @@ export const set = async ({ positionals, flags }) => {
 	await instances.write(manifest);
 
 	done(`${manifest.name}: ${key} = ${raw}`);
+
+	if (key === 'sandbox' && raw === 'off') sayWhatModsReach(manifest.name);
 
 	return 0;
 };

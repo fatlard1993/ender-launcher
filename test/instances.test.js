@@ -279,6 +279,36 @@ describe('settings', () => {
 		expect((await readConfig()).manageJava).toBe(false);
 		await expect(config({ positionals: ['manageJava', 'off'] })).rejects.toThrow('true or false');
 	});
+
+	test('the sandbox is on, off or auto on an instance and in ender config, and turning it off says what mods reach', async () => {
+		const { set } = await import('../src/commands/instances');
+		const { config } = await import('../src/commands/settings');
+		const { readConfig } = await import('../src/config');
+		const said = [];
+		const realWarn = console.warn;
+
+		await instances.create('boxed');
+		console.warn = line => said.push(line);
+
+		try {
+			await quietly(() => set({ positionals: ['sandbox', 'off'], flags: { instance: 'boxed' } }));
+			await quietly(() => config({ positionals: ['sandbox', 'on'] }));
+		} finally {
+			console.warn = realWarn;
+		}
+
+		expect((await instances.read('boxed')).sandbox).toBe('off');
+		expect((await readConfig()).sandbox).toBe('on');
+		expect(said).toHaveLength(1);
+		expect(said[0]).toContain('With no sandbox, any mod in boxed runs as you');
+
+		await quietly(() => set({ positionals: ['sandbox', 'unset'], flags: { instance: 'boxed' } }));
+		expect((await instances.read('boxed')).sandbox).toBeUndefined();
+		await expect(set({ positionals: ['sandbox', 'maybe'], flags: { instance: 'boxed' } })).rejects.toThrow(
+			'on, off or auto',
+		);
+		await expect(config({ positionals: ['sandbox', 'true'] })).rejects.toThrow('on, off or auto');
+	});
 });
 
 describe('importing a pack', () => {

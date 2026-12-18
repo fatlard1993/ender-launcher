@@ -6,6 +6,7 @@ import * as instances from '../instance';
 import { installPlan } from '../install';
 import { launch } from '../launch';
 import { resolvePlan } from '../meta/resolve';
+import { gameBinds, MAC_UNTRIED, sandboxHere, sandboxSettingFor } from '../sandbox';
 import { desktopNotifier } from '../notify';
 import { done, fail, info, paint, step, warn } from '../out';
 import { markPassed } from '../played';
@@ -157,6 +158,7 @@ const startClient = async (manifest, config, settings, flags, notify) => {
 		resolution: intent.resolution,
 		extraJvmArgs: [...(manifest.jvmArgs ?? [])],
 		manageJava: config.manageJava !== false,
+		sandbox: sandboxSettingFor(manifest, config, { flag: flags.sandbox }),
 		dryRun: flags.dryRun,
 		notify,
 	});
@@ -202,5 +204,34 @@ export const explain = async ({ positionals, flags }) => {
 		`  user        ${profile?.name ?? settings.account ?? DEFAULT_PLAYER} ${paint.dim(profile?.online ? '(signed in)' : '(offline)')}`,
 	);
 
+	if (manifest.type !== 'server') await explainSandbox(manifest, config, plan);
+
 	return 0;
+};
+
+/** The sandbox a launch would get, and what it gives the game, as `ender explain` shows it. */
+const explainSandbox = async (manifest, config, plan) => {
+	const { setting, by } = sandboxSettingFor(manifest, config);
+	const here = await sandboxHere();
+	const binds = gameBinds({ plan, instance: manifest });
+
+	if (setting === 'off') {
+		info(`  sandbox     none ${paint.dim(`(turned off ${by})`)}`);
+
+		return;
+	}
+
+	if (here.unavailable || (here.kind === 'sandbox-exec' && setting !== 'on')) {
+		info(`  sandbox     none ${paint.dim(`(${here.unavailable ?? MAC_UNTRIED}; ${setting} ${by})`)}`);
+
+		return;
+	}
+
+	info(`  sandbox     ${here.kind} ${paint.dim(`(${setting} ${by})`)}`);
+
+	for (const path of binds.writable) info(`    writes    ${path}`);
+	for (const path of binds.readOnly) info(`    reads     ${path}`);
+
+	info(`    reads     the Java it launches with, and the system's own folders, display and sound`);
+	info(`    hidden    the rest of your home folder, and every other process`);
 };

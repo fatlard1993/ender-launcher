@@ -206,6 +206,12 @@ export const commands = {
 			quickPlayLog: { description: 'Where the game should write its quick play log' },
 			demo: { type: 'boolean', description: 'Run the demo rather than the full game' },
 			dryRun: { type: 'boolean', description: 'Print the java command instead of running it' },
+			sandbox: {
+				type: 'boolean',
+				default: true,
+				description: 'Run the game in the sandbox its setting asks for',
+				off: 'Run the game this once without a sandbox, whatever its setting',
+			},
 		},
 		run: playCommands.play,
 	},

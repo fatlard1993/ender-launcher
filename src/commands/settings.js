@@ -4,6 +4,7 @@ import { githubTokenPlace, readConfig, updateConfig } from '../config';
 import { installations, managedRuntimes } from '../java';
 import { installRuntime, isInstalled, publishedRuntimes, runtimeBinary } from '../runtime';
 import { done, info, paint, warn } from '../out';
+import { assertSandboxSetting, sayWhatModsReach } from '../sandbox';
 
 const NUMERIC = new Set(['memory.min', 'memory.max']);
 
@@ -84,6 +85,8 @@ export const config = async ({ positionals }) => {
 
 		// Stored unchecked, this becomes the literal flag -XmxNaNM at the next launch.
 		if (!Number.isFinite(value)) throw new Error(`${key} needs a number, not "${raw}"`);
+	} else if (key === 'sandbox') {
+		value = assertSandboxSetting(key, raw);
 	} else if (BOOLEAN.has(key)) {
 		if (raw !== 'true' && raw !== 'false') throw new Error(`${key} is true or false, not "${raw}"`);
 
@@ -93,6 +96,8 @@ export const config = async ({ positionals }) => {
 	await updateConfig(tail ? { [head]: { ...current[head], [tail]: value } } : { [key]: value });
 
 	done(SECRET.has(key) ? `${key} ${await shown(key, value)}` : `${key} = ${value}`);
+
+	if (key === 'sandbox' && value === 'off') sayWhatModsReach('every instance without a sandbox setting of its own');
 
 	return 0;
 };

@@ -1,5 +1,5 @@
-import { readFile, readdir, stat, writeFile } from 'node:fs/promises';
-import { delimiter, join } from 'node:path';
+import { readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises';
+import { delimiter, dirname, join } from 'node:path';
 
 import { version } from '../package.json';
 import { profileFor } from './auth';
@@ -9,7 +9,8 @@ import { launchLogFor, recordLaunch, writeLastGood } from './instance/history';
 import { selectJava } from './java';
 import { paths } from './paths';
 import { TOKEN_LEFT_OUT, redact, redactingStream } from './redact';
-import { detail, done, fail, step, warn } from './out';
+import { contain, gameBinds, prepareBinds } from './sandbox';
+import { detail, done, fail, info, paint, step, warn } from './out';
 
 /**
  * Flags the JVM treats as instructions rather than settings. An argv array closes shell injection,
@@ -93,10 +94,38 @@ const secretsOf = profile => (profile.online && profile.accessToken ? [profile.a
 export const shownCommand = (command, profile) =>
 	redact(command.map(part => (/\s/.test(part) ? JSON.stringify(part) : part)).join(' '), secretsOf(profile));
 
+/**
+ * The folders a Java runtime is in: the one its binary is named under, and the one it is in after links, as SDKMAN's
+ * `current` and the system's alternatives link it, both of which the sandbox shows the game.
+ */
+export const javaHomesOf = async javaPath => [
+	...new Set([dirname(dirname(javaPath)), dirname(dirname(await realpath(javaPath).catch(() => javaPath)))]),
+];
+
 export const launch = async (plan, instance, options) => {
-	const { command, java, profile } = await buildCommand(plan, instance, options);
+	const built = await buildCommand(plan, instance, options);
+	const { java, profile } = built;
+	const binds = gameBinds({
+		plan,
+		instance,
+		javaHomes: await javaHomesOf(java.path),
+		quickPlayLog: options.quickPlay?.logPath,
+	});
+	await prepareBinds(binds);
+
+	const contained = await contain({
+		name: instance.name,
+		command: built.command,
+		env: gameEnv(process.env),
+		own: instance.env,
+		binds,
+		gameDir: instance.gameDir,
+		...options.sandbox,
+	});
+	const { command } = contained;
 
 	step(`Launching ${instance.name} as ${profile.name}${profile.online ? '' : ' (offline)'}`);
+	(contained.sandboxed ? step : warn)(contained.line);
 
 	detail('java', java.path);
 	detail('cwd', instance.gameDir);
@@ -111,7 +140,7 @@ export const launch = async (plan, instance, options) => {
 	const logPath = await launchLogFor(instance.name, started).catch(error => {
 		warn(`This launch's output is not kept for ender crash: ${error.message}`);
 	});
-	const running = runCopying(command, { cwd: instance.gameDir, env: gameEnv(process.env, instance.env) }, logPath, {
+	const running = runCopying(command, { cwd: instance.gameDir, env: contained.env }, logPath, {
 		secrets: secretsOf(profile),
 	});
 
@@ -141,6 +170,14 @@ export const launch = async (plan, instance, options) => {
 	}
 
 	await sayHowItEnded(instance, ending, options.notify);
+
+	if (ending.code !== 0 && contained.sandboxed) {
+		info(
+			paint.dim(
+				`  ${instance.name} ran sandboxed; "ender launch ${instance.name} --no-sandbox" runs it once without, to see whether the sandbox is why`,
+			),
+		);
+	}
 
 	return code;
 };
@@ -198,7 +235,10 @@ const INHERITED_SECRETS = new Set([
 	'CF_API_KEY',
 ]);
 
-/** The environment a game runs with: ender's own without its secrets, then the instance's, which a player set. */
+/**
+ * The environment a game runs with: ender's own without its secrets, then the instance's, which a player set. A
+ * sandboxed game is given only the part of this its sandbox passes.
+ */
 export const gameEnv = (inherited, own = {}) => ({
 	...Object.fromEntries(Object.entries(inherited).filter(([name]) => !INHERITED_SECRETS.has(name))),
 	...own,
