@@ -38,9 +38,9 @@ Modrinth and CurseForge mods install too, as `mr:` and `cf:`. Many popular mods 
 - **Mods** from releases on GitHub, Codeberg and GitLab, or from Modrinth and CurseForge, with what they depend on.
 - **Modpacks** in any common shape: `.mrpack`, CurseForge, packwiz, a Prism instance, or an ender pack.
 - **One pack for a household, with no accounts.** Publish an instance as a gist, and every client and the server that follow it take its changes at launch. The pack is a small file you own, which anyone can read and fork, and no service stands between you and your friends.
+- **Your own server, from the same pack.** `ender new world --server` makes one for any loader and leaves out the mods whose jars say they are client-only. A server that follows your household's pack takes its changes when it starts, so it never drifts from your friends' clients. It runs on your machine or any box you have, with no hosting plan to buy.
 - **A scan of every jar, and a sandbox for the game.** ender shows what a mod's code can reach: the network, other programs, native code. A jar that looks for other programs' logins is not installed unless you allow it. On Linux the game then runs in a sandbox, where its mods can write only to its own folder and cannot see the rest of your home folder: browser profiles, SSH keys, other launchers' accounts.
 - **A crash ends with what to run.** ender reads what the game left behind, names the mod at fault by where it came from, and says what changed since the game last worked: `ender add mr:sodium@0.6.0` takes a mod back to the build that did. `ender crash --share` tells the index which mod it was, so that mod's page can warn the next player.
-- **Servers**, made and filled the same way as clients.
 - **Accounts:** Microsoft sign-in, or offline names.
 - **New versions the day they ship.** ender reads Mojang's and the loaders' own metadata, with no mirror to wait for.
 - **All of it in your browser** with `ender web`, or from a terminal.
