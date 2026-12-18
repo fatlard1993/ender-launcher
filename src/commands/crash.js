@@ -11,11 +11,16 @@ import { parseLeniently } from '../mods/metadata';
 import { specFor } from '../mods/spec';
 import { done, fail, info, paint, step, warn } from '../out';
 import { paths } from '../paths';
+import { redact } from '../redact';
 import { settingsFor, targetInstance } from './context';
 
 /** How much of a log is read, from its end, where a crash is. */
 const LOG_TAIL = 2 * 1024 * 1024;
 
+/**
+ * The end of a file the game left, with any token in it left out: a JVM crash file holds the game's whole command
+ * line, its account's token with it, and what ender says or shares is read from these.
+ */
 const tailOf = async path => {
 	if (!path) return undefined;
 
@@ -23,7 +28,7 @@ const tailOf = async path => {
 
 	if (!(await file.exists())) return undefined;
 
-	return file.slice(Math.max(0, file.size - LOG_TAIL)).text();
+	return redact(await file.slice(Math.max(0, file.size - LOG_TAIL)).text());
 };
 
 /** A moment as the clock on this machine reads it, to the minute. */

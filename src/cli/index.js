@@ -7,6 +7,7 @@ import { adoptConfiguredName } from '../auth/adopt';
 import { ICON_ARGS, iconLog, startedAsApp } from '../desktop';
 import { detach } from '../jobs';
 import * as instances from '../instance';
+import { redact } from '../redact';
 import { commands } from './commands';
 import { commandHelp, startHere, usage } from './help';
 import { parseArgv } from './parse';
@@ -133,11 +134,11 @@ export const main = async argv => {
 	try {
 		return await run(argv);
 	} catch (error) {
-		fail(error.message);
+		fail(redact(error.message));
 
-		if (process.env.ENDER_DEBUG) console.error(paint.dim(error.stack));
+		if (process.env.ENDER_DEBUG) console.error(paint.dim(redact(error.stack)));
 		if (error instanceof AggregateError) {
-			for (const nested of error.errors.slice(0, 5)) info(paint.dim(`  ${nested.message}`));
+			for (const nested of error.errors.slice(0, 5)) info(paint.dim(`  ${redact(nested.message)}`));
 		}
 
 		return 1;

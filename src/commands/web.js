@@ -17,6 +17,7 @@ import { KNOWN_LOADERS } from '../meta/resolve';
 import { done, info, paint, plural } from '../out';
 import { organizationsOf, signedInAs } from '../githubAccount';
 import { fileIndexIssue, modLink } from '../indexIssues';
+import { redact } from '../redact';
 import { setStar, starredRepositories } from '../stars';
 import { REPOSITORY, gistOf } from './packSource';
 import { KEPT_BY, appBundleOf, isCompiled, latestRelease, whoUpgrades } from './upgrade';
@@ -256,7 +257,7 @@ export const webApi = ({
 
 			return json(issue, issue.before ? 200 : 201);
 		} catch (error) {
-			return json({ error: error.message }, error.status ?? 502);
+			return json({ error: redact(error.message) }, error.status ?? 502);
 		}
 	};
 	const startJob = async (args, { title, instance }) => {
@@ -294,7 +295,7 @@ export const webApi = ({
 			try {
 				await linkTerminal();
 			} catch (error) {
-				return json({ error: error.message, reason: error.reason ?? 'failed' }, 409);
+				return json({ error: redact(error.message), reason: error.reason ?? 'failed' }, 409);
 			}
 
 			return json(await terminal());
@@ -366,7 +367,7 @@ export const webApi = ({
 				try {
 					parseEnderPack(pack);
 				} catch (error) {
-					return json({ error: error.message }, 400);
+					return json({ error: redact(error.message) }, 400);
 				}
 
 				const file = await keepMadePack(pack);
@@ -386,7 +387,7 @@ export const webApi = ({
 			try {
 				checked = parseEnderPack(pack, { file: 'The pack' });
 			} catch (error) {
-				return json({ error: error.message }, 400);
+				return json({ error: redact(error.message) }, 400);
 			}
 
 			if (!checked.mods.every(({ spec }) => SPEC.test(spec))) return json({ error: BAD_SPECS }, 400);
@@ -396,7 +397,7 @@ export const webApi = ({
 					await publish({ name: pack.name, minecraft: pack.minecraft, loader: pack.loader, mods: pack.mods }),
 				);
 			} catch (error) {
-				return json({ error: error.message }, 502);
+				return json({ error: redact(error.message) }, 502);
 			}
 		}
 
@@ -406,7 +407,7 @@ export const webApi = ({
 
 				return json({ login, organizations: await organizations() });
 			} catch (error) {
-				return json({ error: error.message }, error.status ?? 502);
+				return json({ error: redact(error.message) }, error.status ?? 502);
 			}
 		}
 
@@ -449,7 +450,7 @@ export const webApi = ({
 					...folder,
 				});
 			} catch (error) {
-				return json({ current: version, how, keptBy: KEPT_BY[how], ...folder, error: error.message });
+				return json({ current: version, how, keptBy: KEPT_BY[how], ...folder, error: redact(error.message) });
 			}
 		}
 
@@ -509,7 +510,7 @@ export const webApi = ({
 
 				return json({ starred: starring });
 			} catch (error) {
-				return json({ error: error.message }, error.status ?? 502);
+				return json({ error: redact(error.message) }, error.status ?? 502);
 			}
 		}
 

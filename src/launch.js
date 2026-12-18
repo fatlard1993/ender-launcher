@@ -1,4 +1,4 @@
-import { readdir, stat } from 'node:fs/promises';
+import { readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 
 import { version } from '../package.json';
@@ -8,6 +8,7 @@ import { addPlayed, readLock } from './instance';
 import { launchLogFor, recordLaunch, writeLastGood } from './instance/history';
 import { selectJava } from './java';
 import { paths } from './paths';
+import { TOKEN_LEFT_OUT, redact, redactingStream } from './redact';
 import { detail, done, fail, step, warn } from './out';
 
 /**
@@ -83,15 +84,14 @@ export const buildCommand = async (
 	return { command, java, profile };
 };
 
-/** The token a printed command carries in place of a Microsoft account's, which signs in as its player to anyone holding it. */
-export const TOKEN_LEFT_OUT = 'access-token-left-out';
+export { TOKEN_LEFT_OUT } from './redact';
+
+/** The tokens a launch hands the game, which nothing ender writes or prints may carry. */
+const secretsOf = profile => (profile.online && profile.accessToken ? [profile.accessToken] : []);
 
 /** The java command as `--dry-run` prints it: each part quoted where it has a space, and no account's live token. */
 export const shownCommand = (command, profile) =>
-	command
-		.map(part => (profile.online && profile.accessToken ? part.replaceAll(profile.accessToken, TOKEN_LEFT_OUT) : part))
-		.map(part => (/\s/.test(part) ? JSON.stringify(part) : part))
-		.join(' ');
+	redact(command.map(part => (/\s/.test(part) ? JSON.stringify(part) : part)).join(' '), secretsOf(profile));
 
 export const launch = async (plan, instance, options) => {
 	const { command, java, profile } = await buildCommand(plan, instance, options);
@@ -111,7 +111,9 @@ export const launch = async (plan, instance, options) => {
 	const logPath = await launchLogFor(instance.name, started).catch(error => {
 		warn(`This launch's output is not kept for ender crash: ${error.message}`);
 	});
-	const running = runCopying(command, { cwd: instance.gameDir, env: { ...process.env, ...instance.env } }, logPath);
+	const running = runCopying(command, { cwd: instance.gameDir, env: gameEnv(process.env, instance.env) }, logPath, {
+		secrets: secretsOf(profile),
+	});
 
 	await options.notify?.(
 		`Opening ${instance.name}`,
@@ -123,6 +125,8 @@ export const launch = async (plan, instance, options) => {
 	await addPlayed(instance.name, Date.now() - started).catch(error =>
 		warn(`This session was not counted toward ${instance.name}'s play time: ${error.message}`),
 	);
+
+	await scrubJvmCrashes(instance.gameDir, started, secretsOf(profile));
 
 	const ending = await endingOf(instance, { code, signal, started, log: logPath });
 
@@ -142,43 +146,98 @@ export const launch = async (plan, instance, options) => {
 };
 
 /**
- * Runs the game with its output printed where ender prints, and copied into `logPath` as it comes, when given one;
- * answers how it ended.
+ * Runs the game with its output printed where ender prints, and copied into `logPath` as it comes, when given one,
+ * with each of `secrets` left out of both; answers how it ended.
  */
 export const runCopying = async (
 	command,
 	{ cwd, env },
 	logPath,
-	{ out = process.stdout, err = process.stderr } = {},
+	{ out = process.stdout, err = process.stderr, secrets = [] } = {},
 ) => {
 	const log = logPath ? Bun.file(logPath).writer() : undefined;
+	const copied = log !== undefined || secrets.length > 0;
 	const child = Bun.spawn(command, {
 		cwd,
 		env,
-		stdio: ['inherit', log ? 'pipe' : 'inherit', log ? 'pipe' : 'inherit'],
+		stdio: ['inherit', copied ? 'pipe' : 'inherit', copied ? 'pipe' : 'inherit'],
 	});
 	const copy = async (stream, to) => {
-		for await (const chunk of stream) {
-			to.write(chunk);
-			log.write(chunk);
-		}
+		const redacting = redactingStream(secrets);
+		const write = bytes => {
+			if (bytes.length === 0) return;
+
+			to.write(bytes);
+			log?.write(bytes);
+		};
+
+		for await (const chunk of stream) write(redacting.push(chunk));
+
+		write(redacting.end());
 	};
-	const [code] = await Promise.all([child.exited, ...(log ? [copy(child.stdout, out), copy(child.stderr, err)] : [])]);
+	const [code] = await Promise.all([
+		child.exited,
+		...(copied ? [copy(child.stdout, out), copy(child.stderr, err)] : []),
+	]);
 
 	await log?.end();
 
 	return { code, ...(child.signalCode ? { signal: child.signalCode } : {}) };
 };
 
+/**
+ * What ender's own environment holds that signs in as someone: tokens ender reads, or the gh CLI it asks reads, and
+ * the names CurseForge keys go by. Every mod the game loads can read the environment it is given.
+ */
+const INHERITED_SECRETS = new Set([
+	'GITHUB_TOKEN',
+	'GH_TOKEN',
+	'GH_ENTERPRISE_TOKEN',
+	'GITHUB_ENTERPRISE_TOKEN',
+	'CURSEFORGE_API_KEY',
+	'CF_API_KEY',
+]);
+
+/** The environment a game runs with: ender's own without its secrets, then the instance's, which a player set. */
+export const gameEnv = (inherited, own = {}) => ({
+	...Object.fromEntries(Object.entries(inherited).filter(([name]) => !INHERITED_SECRETS.has(name))),
+	...own,
+});
+
+/**
+ * Leaves `secrets` out of each JVM crash file written into `gameDir` since `since`, in place: the JVM writes the
+ * game's whole command line into it, the account's token with it, and players paste these files where they ask for
+ * help. Every other byte stays as the JVM wrote it.
+ */
+export const scrubJvmCrashes = async (gameDir, since, secrets) => {
+	if (secrets.length === 0) return;
+
+	for (const path of await jvmCrashesSince(gameDir, since)) {
+		try {
+			const text = (await readFile(path)).toString('latin1');
+			const scrubbed = secrets.reduce((left, secret) => left.replaceAll(secret, TOKEN_LEFT_OUT), text);
+
+			if (scrubbed !== text) await writeFile(path, Buffer.from(scrubbed, 'latin1'));
+		} catch (error) {
+			warn(`${path} may still hold this account's token, which ender could not take out of it: ${error.message}`);
+		}
+	}
+};
+
 /** The JVM's own crash files, which it writes into the game folder when the game dies below Java. */
-export const jvmCrashSince = async (gameDir, since) => {
+const jvmCrashesSince = async (gameDir, since) => {
 	const names = (await readdir(gameDir).catch(() => [])).filter(name => /^hs_err_pid\d+\.log$/.test(name));
 	const files = await Promise.all(
 		names.map(async name => ({ path: join(gameDir, name), at: (await stat(join(gameDir, name))).mtimeMs })),
 	);
 
-	return files.filter(file => file.at >= since).sort((a, b) => b.at - a.at)[0]?.path;
+	return files
+		.filter(file => file.at >= since)
+		.sort((a, b) => b.at - a.at)
+		.map(file => file.path);
 };
+
+export const jvmCrashSince = async (gameDir, since) => (await jvmCrashesSince(gameDir, since))[0];
 
 /** How a launch ended, as ender crash reads it: its exit, and every file the game or the JVM left about it. */
 export const endingOf = async (instance, { code, signal, started, log, ended = Date.now() }) => ({
