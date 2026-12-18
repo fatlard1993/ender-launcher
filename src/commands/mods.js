@@ -445,12 +445,15 @@ export const drop = async ({ positionals, flags }) => {
 	return 0;
 };
 
-/** The pins an update releases: those set beside a pack, never the pack's own, and of `targeted` alone when given. */
+/**
+ * The pins an update releases: those set beside a pack, never the pack's own nor one held, and of `targeted` alone
+ * when given.
+ */
 export const releasePins = (manifest, targeted) => {
 	const packed = new Set(manifest.pack?.mods ?? []);
 	let unpinned = 0;
 	const mods = manifest.mods.map(entry => {
-		if (entry.version === undefined || packed.has(entryKey(entry))) return entry;
+		if (entry.version === undefined || entry.hold || packed.has(entryKey(entry))) return entry;
 		if (targeted && !targeted.has(entry.id)) return entry;
 
 		++unpinned;
@@ -459,6 +462,62 @@ export const releasePins = (manifest, targeted) => {
 	});
 
 	return { mods, unpinned };
+};
+
+/**
+ * ender hold [mod...] [--release]: keeps declared mods at the build they have through every update, or with --release
+ * lets an update move them again; with none named, lists what is held. A pack's mod is held by a pin over the pack's,
+ * which ender add sets.
+ */
+export const hold = async ({ positionals, flags }) => {
+	const { manifest } = await targetInstance(flags.instance);
+	const spelled = entry => specFor(entry.source, entry.id ?? entry.path ?? entry.url);
+
+	if (positionals.length === 0) {
+		const held = manifest.mods
+			.filter(entry => entry.hold)
+			.map(entry => ({ key: entryKey(entry), version: entry.version }));
+
+		if (flags.json) console.log(JSON.stringify(held, undefined, '\t'));
+		else if (held.length === 0) info(`${manifest.name} holds no mod; "ender hold <mod>" holds one at its build`);
+		else for (const { key, version } of held) info(`${key} ${version}`);
+
+		return 0;
+	}
+
+	const versions = new Map((await instances.readLock(manifest.name)).mods.map(mod => [mod.key, mod.version]));
+	const packed = new Set(manifest.pack?.mods ?? []);
+	const refused = [];
+	const changed = [];
+
+	for (const spec of positionals) {
+		const named = parseModSpec(spec);
+		const entry = manifest.mods.find(each => entryKey(each) === entryKey(named) || (named.id && each.id === named.id));
+		const version = entry?.version ?? versions.get(entry && entryKey(entry));
+
+		if (entry === undefined) refused.push(`${spec} is not declared in ${manifest.name}; "ender info" lists what is`);
+		else if (flags.release) {
+			delete entry.hold;
+			changed.push(`${spelled(entry)} is no longer held; an update moves it from ${entry.version ?? 'its build'}`);
+		} else if (packed.has(entryKey(entry))) {
+			refused.push(
+				`${spelled(entry)} is the pack's: "ender add ${spelled(entry)}@${version}" holds it over the pack's through its updates`,
+			);
+		} else if (version === undefined)
+			refused.push(`${spelled(entry)} has no build installed to hold it at; sync first`);
+		else {
+			entry.version = version;
+			entry.hold = true;
+			changed.push(`${spelled(entry)} held at ${version}; "ender hold --release ${spelled(entry)}" lets it move`);
+		}
+	}
+
+	if (changed.length > 0) await instances.write(manifest);
+
+	for (const line of changed) done(line);
+	for (const line of refused) fail(line);
+
+	return refused.length > 0 ? 1 : 0;
 };
 
 /**

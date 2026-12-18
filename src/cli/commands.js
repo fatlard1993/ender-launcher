@@ -238,6 +238,16 @@ export const commands = {
 		flags: { ...instanceFlag, ...depsFlag },
 		run: modCommands.drop,
 	},
+	hold: {
+		summary: 'Keep mods at the build they have through every update, or let them move again',
+		usage: 'ender hold [mod...] [--release]',
+		flags: {
+			...instanceFlag,
+			release: { type: 'boolean', description: 'Let an update move them again' },
+			json: { type: 'boolean', description: 'Print what is held as JSON' },
+		},
+		run: modCommands.hold,
+	},
 	optional: {
 		summary: 'List the mods and packs a pack offers as optional, or turn one on or off',
 		usage: 'ender optional [on|off <mod> [mod...]]',

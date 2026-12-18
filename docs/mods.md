@@ -6,6 +6,7 @@ ender add lithium cf:jei     add and install
 ender drop lithium           remove from the manifest and from disk
 ender sync                   make mods/ match the manifest
 ender update                 move to the newest compatible builds
+ender hold sodium            keep a mod at the build it has through every update
 ender scan [jar|mod]         what installed mods, or any jar, can reach
 ```
 
@@ -66,7 +67,7 @@ The manifest is the file, and `ender add` is only a way of editing it. Instance 
 }
 ```
 
-Edit it by hand and run `ender sync`. `format` is the version of the instance's files, this one and its lock below, as `config.json` names its own: fields are added without raising it, an instance from ender 0.3 or before has none and is read as it is, and one a newer ender wrote is read with a line saying to upgrade. An entry without a `version` floats; one with a version stays put until `ender update` releases it.
+Edit it by hand and run `ender sync`. `format` is the version of the instance's files, this one and its lock below, as `config.json` names its own: fields are added without raising it, an instance from ender 0.3 or before has none and is read as it is, and one a newer ender wrote is read with a line saying to upgrade. An entry without a `version` floats; one with a version stays put until `ender update` releases it. `ender hold <mod>` pins a mod at the build installed and marks it `hold`, which every update leaves alone; `ender hold --release <mod>` lets the next update move it, and `ender hold` alone lists what is held (`--json` for a script). A mod a pack names is held the pack's way instead, with `ender add mr:sodium@0.6.0`, which keeps a pin over the pack's through its updates.
 
 Floating means the newest **release** built for the instance's game version and loader, not simply whatever the source listed first. A stable release wins over a newer alpha, because "latest" almost never means the prerelease that landed this morning. When a version is new enough that nobody has cut a release yet, the best channel actually published is used, so a fresh snapshot still resolves. `--pre` on `add`, `new`, `sync` or `update` drops that preference and takes the newest of anything, and naming a version explicitly always wins outright.
 

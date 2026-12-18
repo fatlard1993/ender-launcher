@@ -13,6 +13,7 @@ const GROUPS = [
 			'optional',
 			'sync',
 			'update',
+			'hold',
 			'scan',
 			'follow',
 			'revision',
