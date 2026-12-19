@@ -112,7 +112,7 @@ describe('the Chocolatey package', () => {
 		},
 	);
 
-	test('is the one the release pushes, once the release it installs from is published, installed first and not without its key', async () => {
+	test('is the one the release pushes, once the release it installs from is published, installed and uninstalled first, and not without its key', async () => {
 		const release = await textOf('.github/workflows/release.yml');
 		const job = release.slice(release.indexOf('  chocolatey:'), release.indexOf('  publish:'));
 		const pushing = await textOf('.github/workflows/chocolatey.yml');
@@ -124,11 +124,13 @@ describe('the Chocolatey package', () => {
 
 		const guard = pushing.indexOf('if (-not $env:CHOCOLATEY_API_KEY)');
 		const installed = pushing.indexOf('choco install ender --source');
+		const uninstalled = pushing.indexOf('choco uninstall ender');
 		const pushed = pushing.indexOf('choco push');
 
 		expect(guard).toBeGreaterThan(-1);
 		expect(installed).toBeGreaterThan(guard);
-		expect(pushed).toBeGreaterThan(installed);
+		expect(uninstalled).toBeGreaterThan(installed);
+		expect(pushed).toBeGreaterThan(uninstalled);
 		expect(() => chocolateyPackage('0.2.0', sums)).toThrow('No sha256 for Ender-Setup.exe');
 	});
 });

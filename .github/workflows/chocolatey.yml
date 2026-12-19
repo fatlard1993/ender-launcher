@@ -49,5 +49,8 @@ jobs:
           # Chocolatey's own verifier installs it before a person reviews it; one that fails there waits on the maintainer
           choco install ender --source "$PWD\choco" --version $version --no-progress -y
           if ($LASTEXITCODE -ne 0) { Write-Error "ender $version did not install from its Chocolatey package, so it is not pushed"; exit $LASTEXITCODE }
+          # The verifier uninstalls it too, which Chocolatey's auto-uninstaller does from the installer's own entry
+          choco uninstall ender --no-progress -y
+          if ($LASTEXITCODE -ne 0) { Write-Error "ender $version did not uninstall through Chocolatey, so it is not pushed"; exit $LASTEXITCODE }
           choco push "choco/ender.$version.nupkg" --source https://push.chocolatey.org/ --api-key $env:CHOCOLATEY_API_KEY
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
