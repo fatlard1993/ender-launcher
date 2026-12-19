@@ -19,7 +19,7 @@ afterEach(() => {
 
 /** Everything ender open can reach, recorded: a link can only start ender web and show a page in the browser. */
 const world = ({ answers = [true], browsed = true, key = 'k1' } = {}) => {
-	const did = { asked: 0, started: [], browsed: [], notified: [] };
+	const did = { asked: 0, keyRead: 0, started: [], browsed: [], notified: [] };
 
 	return {
 		did,
@@ -34,7 +34,8 @@ const world = ({ answers = [true], browsed = true, key = 'k1' } = {}) => {
 			notify: async (...message) => did.notified.push(message),
 			pause: async () => {},
 			log: '/cache/web.log',
-			keyed: async () => key ?? undefined,
+			keyed: async () => (Array.isArray(key) ? key[Math.min(did.keyRead++, key.length - 1)] : (key ?? undefined)),
+			works: async (port, tried) => tried === (Array.isArray(key) ? key.at(-1) : (key ?? undefined)),
 		},
 	};
 };
@@ -55,6 +56,15 @@ describe('ender open', () => {
 		expect(await open({ positionals: ['ender://mod/github/a/b'] }, reach)).toBe(0);
 		expect(did.browsed).toEqual(['http://localhost:7460/mod/github/a/b']);
 		expect(said.join('\n')).toMatch(/key is not in .*web-7460\.key, so the page cannot install anything/);
+	});
+
+	test('waits for the key of the ender web it started, past the one a run before left behind', async () => {
+		const { did, with: reach } = world({ answers: [false, true], key: ['stale', 'stale', 'fresh'] });
+
+		await open({ positionals: ['ender://mod/github/a/b'] }, reach);
+
+		expect(did.started).toHaveLength(1);
+		expect(did.browsed).toEqual(['http://localhost:7460/mod/github/a/b#ender-key=fresh']);
 	});
 
 	test('a pack waits for its Import button, on the port asked', async () => {

@@ -7,7 +7,7 @@ import { detach } from '../jobs';
 import { desktopNotifier } from '../notify';
 import { paths } from '../paths';
 import { done, info, paint } from '../out';
-import { PORT, enderAt, keyFile, keyOf, keyedUrl, selfCommand } from './web';
+import { PORT, enderAt, keyFile, keyOf, keyWorks, keyedUrl, selfCommand } from './web';
 
 /** The button on each kind of page that installs what it shows, which only the player presses. */
 export const PRESS = { mod: 'Install', pack: 'Import as an instance' };
@@ -28,6 +28,22 @@ export const answersWithin = async (port, { seconds = START_SECONDS, answering =
 	return answering(port);
 };
 
+/** The key the ender web on the port answers to, waited for while a starting one writes it; undefined if none does. */
+export const workingKey = async (
+	port,
+	{ seconds = START_SECONDS, keyed = keyOf, works = keyWorks, pause = sleep } = {},
+) => {
+	for (let waited = 0; waited < seconds * 1000; waited += 250) {
+		const key = await keyed(port);
+
+		if (await works(port, key)) return key;
+
+		await pause(250);
+	}
+
+	return undefined;
+};
+
 /**
  * Shows the page an ender:// link names in ender web, starting ender web in the background when none answers. It only
  * shows the page: what the link names is installed when the player presses Install there, never by the link.
@@ -42,6 +58,7 @@ export const open = async (
 		pause = sleep,
 		log = join(paths.cache, 'web.log'),
 		keyed = keyOf,
+		works = keyWorks,
 	} = {},
 ) => {
 	const links = [...positionals, ...rest];
@@ -79,7 +96,7 @@ export const open = async (
 		}
 	}
 
-	const key = await keyed(port);
+	const key = await workingKey(port, { keyed, works, pause });
 	const url = keyedUrl(port, key, asked.route);
 
 	done(

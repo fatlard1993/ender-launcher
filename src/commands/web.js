@@ -1,4 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { rmSync } from 'node:fs';
+import { constants as osConstants } from 'node:os';
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 
@@ -756,6 +758,18 @@ export const servePage = (files, pathname) => {
 	return new Response(bytes, { headers: { 'content-type': typeOf(path), 'cache-control': 'no-cache' } });
 };
 
+/**
+ * Whether the ender web on the port answers to this key: a starting one answers before its key is written, and one
+ * that stopped without cleaning up leaves its own behind. An ender web from before keys answers with none.
+ */
+export const keyWorks = async (port, key, ask = fetch) => {
+	try {
+		return (await ask(`http://127.0.0.1:${port}/api/jobs`, { headers: key ? { [KEY_HEADER]: key } : {} })).ok;
+	} catch {
+		return false;
+	}
+};
+
 /** Whether an ender web already answers on this port, so a second start opens it rather than failing. */
 export const enderAt = async (port, ask = fetch) => {
 	try {
@@ -808,12 +822,14 @@ export const web = async ({ flags }) => {
 
 	const jobs = jobRunner({ command: selfCommand });
 	let server;
+	let handedOn = false;
 	/**
 	 * The page asks after an upgrade, to be served by the new ender: this one lets go of the port and starts the new
 	 * binary in the background, which stops once its page is closed, since no terminal holds it.
 	 */
 	const restart = async () => {
 		await server.stop(true);
+		handedOn = true;
 		await mkdir(paths.cache, { recursive: true });
 		detach(selfCommand(['web', '--port', String(port), '--no-open', '--until-idle']), join(paths.cache, 'web.log'), {
 			ENDER_WEB_KEY: key,
@@ -858,6 +874,12 @@ export const web = async ({ flags }) => {
 	await mkdir(configRoot(), { recursive: true });
 	await writeFile(keyFile(server.port), key, { mode: 0o600 });
 	await chmod(keyFile(server.port), 0o600);
+
+	const forgetKey = () => handedOn || rmSync(keyFile(server.port), { force: true });
+
+	process.once('exit', forgetKey);
+	for (const signal of ['SIGINT', 'SIGTERM'])
+		process.once(signal, () => process.exit(128 + osConstants.signals[signal]));
 
 	const url = keyedUrl(server.port, key);
 
