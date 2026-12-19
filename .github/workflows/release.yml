@@ -123,29 +123,10 @@ jobs:
   # choco packs and pushes only on Windows, so this runs there once the release it installs from is published
   chocolatey:
     needs: publish
-    runs-on: windows-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v5
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.0
-      - name: chocolatey
-        shell: pwsh
-        env:
-          CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if (-not $env:CHOCOLATEY_API_KEY) { Write-Output 'No CHOCOLATEY_API_KEY secret, so no Chocolatey package is pushed'; exit 0 }
-          $version = $env:GITHUB_REF_NAME.TrimStart('v')
-          gh release download $env:GITHUB_REF_NAME -p SHA256SUMS -D release
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          bun scripts/chocolatey.js $version release/SHA256SUMS choco
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          choco pack choco/ender.nuspec --out choco
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          choco push "choco/ender.$version.nupkg" --source https://push.chocolatey.org/ --api-key $env:CHOCOLATEY_API_KEY
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    uses: ./.github/workflows/chocolatey.yml
+    with:
+      release: ${{ github.ref_name }}
+    secrets: inherit
 
   publish:
     needs: [build, macos, windows]

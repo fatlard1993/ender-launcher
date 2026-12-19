@@ -79,16 +79,56 @@ describe('the Chocolatey package', () => {
 		expect(metadata.every(line => /^\s*<(\w+)>[^<>&]+<\/\1>$/.test(line))).toBe(true);
 	});
 
-	test('is the one the release pushes, once the release it installs from is published, and not without its key', async () => {
+	test('passes Install-ChocolateyPackage each setting by name, from a variable, as PowerShell splats only a variable', () => {
+		const install = chocolateyPackage('0.2.0', withSetup)['tools/chocolateyinstall.ps1'];
+
+		expect(install).toContain('$packageArgs = @{');
+		expect(install).toContain('Install-ChocolateyPackage @packageArgs');
+		expect(install).not.toContain('Install-ChocolateyPackage @{');
+	});
+
+	test.if(process.platform === 'win32')(
+		'reaches Install-ChocolateyPackage with the installer and its sha256 when PowerShell runs it',
+		async () => {
+			const folder = await mkdtemp(join(tmpdir(), 'ender-choco-'));
+			const script = join(folder, 'chocolateyinstall.ps1');
+
+			try {
+				await writeFile(script, chocolateyPackage('0.2.0', withSetup)['tools/chocolateyinstall.ps1']);
+
+				const ran = Bun.spawnSync([
+					'powershell',
+					'-NoProfile',
+					'-Command',
+					`function Install-ChocolateyPackage { param($packageName, $fileType, $url64bit, $checksum64, $checksumType64, $silentArgs, $validExitCodes) Write-Output "$packageName|$url64bit|$checksum64" }; . '${script}'`,
+				]);
+
+				expect(ran.stdout.toString().trim()).toBe(
+					`ender|https://github.com/fatlard1993/ender-launcher/releases/download/v0.2.0/Ender-Setup.exe|${'b'.repeat(64)}`,
+				);
+			} finally {
+				await rm(folder, { recursive: true, force: true });
+			}
+		},
+	);
+
+	test('is the one the release pushes, once the release it installs from is published, installed first and not without its key', async () => {
 		const release = await textOf('.github/workflows/release.yml');
 		const job = release.slice(release.indexOf('  chocolatey:'), release.indexOf('  publish:'));
+		const pushing = await textOf('.github/workflows/chocolatey.yml');
 
 		expect(job).toContain('needs: publish');
-		expect(job).toContain('bun scripts/chocolatey.js $version release/SHA256SUMS choco');
-		const guard = job.indexOf('if (-not $env:CHOCOLATEY_API_KEY)');
+		expect(job).toContain('uses: ./.github/workflows/chocolatey.yml');
+		expect(job).toContain('release: ${{ github.ref_name }}');
+		expect(pushing).toContain('bun scripts/chocolatey.js $version release/SHA256SUMS choco');
+
+		const guard = pushing.indexOf('if (-not $env:CHOCOLATEY_API_KEY)');
+		const installed = pushing.indexOf('choco install ender --source');
+		const pushed = pushing.indexOf('choco push');
 
 		expect(guard).toBeGreaterThan(-1);
-		expect(guard).toBeLessThan(job.indexOf('choco push'));
+		expect(installed).toBeGreaterThan(guard);
+		expect(pushed).toBeGreaterThan(installed);
 		expect(() => chocolateyPackage('0.2.0', sums)).toThrow('No sha256 for Ender-Setup.exe');
 	});
 });

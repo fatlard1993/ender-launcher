@@ -1,0 +1,53 @@
+name: chocolatey
+
+# A release's Chocolatey package, made by this checkout's script from the release's SHA256SUMS, installed here and then
+# pushed. Each release runs it; run by hand, it pushes a release's package again from a fixed script, which Chocolatey
+# takes for a version it has not yet approved.
+on:
+  workflow_call:
+    inputs:
+      release:
+        type: string
+        required: true
+    secrets:
+      CHOCOLATEY_API_KEY:
+        required: false
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'The release, as its tag: v0.5.0'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  chocolatey:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+      - name: chocolatey
+        shell: pwsh
+        env:
+          CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          if (-not $env:CHOCOLATEY_API_KEY) { Write-Output 'No CHOCOLATEY_API_KEY secret, so no Chocolatey package is pushed'; exit 0 }
+          if ($env:RELEASE -notmatch '^v\d+\.\d+\.\d+$') { Write-Error "A release is named by its tag, as v0.5.0, not $env:RELEASE"; exit 1 }
+          $version = $env:RELEASE.TrimStart('v')
+          gh release download $env:RELEASE -p SHA256SUMS -D release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          bun scripts/chocolatey.js $version release/SHA256SUMS choco
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          choco pack choco/ender.nuspec --out choco
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Chocolatey's own verifier installs it before a person reviews it; one that fails there waits on the maintainer
+          choco install ender --source "$PWD\choco" --version $version --no-progress -y
+          if ($LASTEXITCODE -ne 0) { Write-Error "ender $version did not install from its Chocolatey package, so it is not pushed"; exit $LASTEXITCODE }
+          choco push "choco/ender.$version.nupkg" --source https://push.chocolatey.org/ --api-key $env:CHOCOLATEY_API_KEY
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

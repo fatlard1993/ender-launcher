@@ -49,7 +49,7 @@ export const chocolateyPackage = (version, sums) => {
 	const install = [
 		"$ErrorActionPreference = 'Stop'",
 		'',
-		'Install-ChocolateyPackage @{',
+		'$packageArgs = @{',
 		"  packageName    = 'ender'",
 		"  fileType       = 'exe'",
 		`  url64bit       = '${RELEASES}/v${version}/Ender-Setup.exe'`,
@@ -58,6 +58,8 @@ export const chocolateyPackage = (version, sums) => {
 		"  silentArgs     = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-'",
 		'  validExitCodes = @(0)',
 		'}',
+		'',
+		'Install-ChocolateyPackage @packageArgs',
 		'',
 	].join('\r\n');
 
