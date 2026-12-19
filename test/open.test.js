@@ -18,7 +18,7 @@ afterEach(() => {
 });
 
 /** Everything ender open can reach, recorded: a link can only start ender web and show a page in the browser. */
-const world = ({ answers = [true], browsed = true } = {}) => {
+const world = ({ answers = [true], browsed = true, key = 'k1' } = {}) => {
 	const did = { asked: 0, started: [], browsed: [], notified: [] };
 
 	return {
@@ -34,6 +34,7 @@ const world = ({ answers = [true], browsed = true } = {}) => {
 			notify: async (...message) => did.notified.push(message),
 			pause: async () => {},
 			log: '/cache/web.log',
+			keyed: async () => key ?? undefined,
 		},
 	};
 };
@@ -44,8 +45,16 @@ describe('ender open', () => {
 
 		expect(await open({ positionals: ['ender://mod/github/CaffeineMC/sodium'] }, reach)).toBe(0);
 		expect(did.started).toEqual([]);
-		expect(did.browsed).toEqual(['http://localhost:7460/mod/github/CaffeineMC/sodium']);
+		expect(did.browsed).toEqual(['http://localhost:7460/mod/github/CaffeineMC/sodium#ender-key=k1']);
 		expect(said.join('\n')).toContain('nothing is installed until you press Install there');
+	});
+
+	test("says the page cannot install anything when ender web's key cannot be read, rather than failing on Install", async () => {
+		const { did, with: reach } = world({ key: null });
+
+		expect(await open({ positionals: ['ender://mod/github/a/b'] }, reach)).toBe(0);
+		expect(did.browsed).toEqual(['http://localhost:7460/mod/github/a/b']);
+		expect(said.join('\n')).toMatch(/key is not in .*web-7460\.key, so the page cannot install anything/);
 	});
 
 	test('a pack waits for its Import button, on the port asked', async () => {
@@ -53,7 +62,7 @@ describe('ender open', () => {
 
 		await open({ rest: ['ender://pack/modrinth/someone/pack'], flags: { port: 8000 } }, reach);
 
-		expect(did.browsed).toEqual(['http://localhost:8000/pack/modrinth/someone/pack']);
+		expect(did.browsed).toEqual(['http://localhost:8000/pack/modrinth/someone/pack#ender-key=k1']);
 		expect(said.join('\n')).toContain('until you press Import as an instance there');
 	});
 
@@ -103,7 +112,7 @@ describe('ender open', () => {
 		const missing = world({ browsed: false });
 
 		await open({ positionals: ['ender://mod/github/a/b'] }, missing.with);
-		expect(said).toContain('http://localhost:7460/mod/github/a/b');
+		expect(said).toContain('http://localhost:7460/mod/github/a/b#ender-key=k1');
 		expect(said.join('\n')).toContain('No browser opened');
 
 		const quiet = world();

@@ -11,12 +11,12 @@ export const KEPT_JOBS = 30;
  * Run a command with its output in a log, and let it go: a game outlives the page that started it, and Ctrl-C on ender
  * web must not reach it, nor an import half done. Answers how it ended.
  */
-export const detach = (argv, log) => {
+export const detach = (argv, log, env = {}) => {
 	const out = openSync(log, 'a');
 	const child = spawn(argv[0], argv.slice(1), {
 		detached: true,
 		stdio: ['ignore', out, out],
-		env: { ...process.env, NO_COLOR: '1', ENDER_JOB: '1' },
+		env: { ...process.env, NO_COLOR: '1', ENDER_JOB: '1', ...env },
 	});
 
 	closeSync(out);

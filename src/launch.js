@@ -221,7 +221,8 @@ export const runCopying = async (
 
 /**
  * What ender's own environment holds that signs in as someone: tokens ender reads, or the gh CLI it asks reads, and
- * the names CurseForge keys go by. Every mod the game loads can read the environment it is given.
+ * the names CurseForge keys go by, and the key ender web hands the ender web it restarts. Every mod the game loads
+ * can read the environment it is given.
  */
 const INHERITED_SECRETS = new Set([
 	'GITHUB_TOKEN',
@@ -230,6 +231,7 @@ const INHERITED_SECRETS = new Set([
 	'GITHUB_ENTERPRISE_TOKEN',
 	'CURSEFORGE_API_KEY',
 	'CF_API_KEY',
+	'ENDER_WEB_KEY',
 ]);
 
 /**

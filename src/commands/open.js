@@ -7,7 +7,7 @@ import { detach } from '../jobs';
 import { desktopNotifier } from '../notify';
 import { paths } from '../paths';
 import { done, info, paint } from '../out';
-import { PORT, enderAt, selfCommand } from './web';
+import { PORT, enderAt, keyFile, keyOf, keyedUrl, selfCommand } from './web';
 
 /** The button on each kind of page that installs what it shows, which only the player presses. */
 export const PRESS = { mod: 'Install', pack: 'Import as an instance' };
@@ -41,6 +41,7 @@ export const open = async (
 		notify = desktopNotifier(),
 		pause = sleep,
 		log = join(paths.cache, 'web.log'),
+		keyed = keyOf,
 	} = {},
 ) => {
 	const links = [...positionals, ...rest];
@@ -78,12 +79,14 @@ export const open = async (
 		}
 	}
 
-	const url = `http://localhost:${port}${asked.route}`;
+	const key = await keyed(port);
+	const url = keyedUrl(port, key, asked.route);
 
 	done(
 		`ender web shows the ${asked.kind} ${asked.repo}: nothing is installed until you press ${PRESS[asked.kind]} there`,
 	);
 	info(url);
+	if (!key) info(`  ender web's key is not in ${keyFile(port)}, so the page cannot install anything`);
 
 	if (flags.open !== false && !(await browse(url))) info(paint.dim('  No browser opened; open the address above'));
 

@@ -6,12 +6,15 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { siteModule } from '../scripts/embedSite';
 import {
 	INSTANCE,
+	KEYLESS,
+	REFUSED,
 	SPEC,
-	allowed,
 	buildSibling,
 	cached,
 	enderAt,
 	idleWatch,
+	keyedUrl,
+	refusal,
 	servePage,
 	siteFiles,
 	retryOf,
@@ -24,10 +27,20 @@ import { KEPT_JOBS, detach, jobRunner } from '../src/jobs';
 
 const ORIGIN = 'http://localhost:7460';
 
-const request = (path, { method = 'GET', host = 'localhost:7460', origin, body, type = 'application/json' } = {}) =>
+const KEY = 'ab'.repeat(32);
+
+const request = (
+	path,
+	{ method = 'GET', host = 'localhost:7460', origin, body, type = 'application/json', key = KEY } = {},
+) =>
 	new Request(`http://${host}${path}`, {
 		method,
-		headers: { host, ...(origin ? { origin } : {}), ...(method === 'GET' ? {} : { 'content-type': type }) },
+		headers: {
+			host,
+			...(origin ? { origin } : {}),
+			...(key ? { 'x-ender-key': key } : {}),
+			...(method === 'GET' ? {} : { 'content-type': type }),
+		},
 		...(['POST', 'PUT', 'DELETE'].includes(method) ? { body: body ?? '{}' } : {}),
 	});
 
@@ -65,12 +78,50 @@ afterAll(() => Promise.all([site, ...scratch].map(path => rm(path, { recursive: 
 
 describe('ender web', () => {
 	test('answers a page served from this machine, and only that', () => {
-		expect(allowed(request('/api/instances'))).toBe(true);
-		expect(allowed(request('/api/instances/a/add', { method: 'POST', origin: 'http://localhost:7460' }))).toBe(true);
-		expect(allowed(request('/api/instances/a/add', { method: 'POST', origin: 'https://evil.example' }))).toBe(false);
-		expect(allowed(request('/api/instances/a/add', { method: 'POST' }))).toBe(false);
-		expect(allowed(request('/api/instances', { host: 'evil.example:7460' }))).toBe(false);
-		expect(allowed(request('/', { host: 'localhost:9000' }), 9000)).toBe(true);
+		const refused = (asked, port) => refusal(asked, { port, key: KEY });
+
+		expect(refused(request('/api/instances'))).toBeUndefined();
+		expect(refused(request('/api/instances/a/add', { method: 'POST', origin: ORIGIN }))).toBeUndefined();
+		expect(refused(request('/api/instances/a/add', { method: 'POST', origin: 'https://evil.example' }))).toBe(REFUSED);
+		expect(refused(request('/api/instances/a/add', { method: 'POST' }))).toBe(REFUSED);
+		expect(refused(request('/api/instances', { host: 'evil.example:7460' }))).toBe(REFUSED);
+		expect(refused(request('/', { host: 'localhost:9000' }), 9000)).toBeUndefined();
+	});
+
+	test("refuses a program on this machine that names this page's host and origin but has not got this run's key", () => {
+		const forged = { method: 'POST', origin: ORIGIN };
+		const refused = asked => refusal(asked, { port: 7460, key: KEY });
+
+		expect(refused(request('/api/instances/a/add', { ...forged, key: '' }))).toBe(KEYLESS);
+		expect(refused(request('/api/instances/a/add', { ...forged, key: 'cd'.repeat(32) }))).toBe(KEYLESS);
+		expect(refused(request('/api/instances/a/add', { ...forged, key: KEY.slice(1) }))).toBe(KEYLESS);
+		expect(refused(request('/api/instances/a/add', { ...forged, key: `${KEY.slice(1)}\u00e9` }))).toBe(KEYLESS);
+		expect(refused(request('/api/instances', { key: '' }))).toBe(KEYLESS);
+		expect(refused(request('/api/%65nder', { key: '' }))).toBe(KEYLESS);
+		expect(refused(request('/api/ender/anything', { key: '' }))).toBe(KEYLESS);
+	});
+
+	test('answers without the key only the read that says an ender web is here, and the pages, which hold nothing to keep', async () => {
+		const pages = new Map([['index.html', new TextEncoder().encode('<!doctype html><title>index</title>')]]);
+		const handle = serving({ answer: webApi({}), files: pages, key: KEY });
+
+		expect((await handle(request('/api/ender', { key: '' }))).status).toBe(200);
+		expect((await handle(request('/mod/github/a/b', { key: '' }))).status).toBe(200);
+
+		const keyless = await handle(request('/api/instances', { key: '' }));
+
+		expect(keyless.status).toBe(403);
+		expect(await keyless.json()).toEqual({ error: KEYLESS });
+	});
+
+	test('will not serve its API with no key at all', () => {
+		expect(() => serving({ answer: webApi({}), files: site })).toThrow('only behind a key');
+	});
+
+	test('hands the page its key in the fragment, which the browser never sends on', () => {
+		expect(keyedUrl(7460, KEY)).toBe(`http://localhost:7460/#ender-key=${KEY}`);
+		expect(keyedUrl(8000, KEY, '/mod/github/a/b')).toBe(`http://localhost:8000/mod/github/a/b#ender-key=${KEY}`);
+		expect(keyedUrl(7460, undefined)).toBe('http://localhost:7460/');
 	});
 
 	test('adds only what search writes, to an instance by name, never a path, a url or a flag', () => {
@@ -577,6 +628,7 @@ describe('ender web', () => {
 					builds: { allow: async (key, commit) => (allowed.push([key, commit]), true), diff: async () => 'diff' },
 				}),
 				files: site,
+				key: KEY,
 			});
 			const failed = await jobs.start(['add', 'gh:me/mod', '--instance', 'family'], {
 				title: 'Adding to family',
@@ -591,9 +643,12 @@ describe('ender web', () => {
 					new Request(`http://${headers.host ?? 'localhost:7460'}${path}`, {
 						method: headers.method ?? 'POST',
 						headers: Object.fromEntries(
-							Object.entries({ 'content-type': 'application/json', host: 'localhost:7460', ...headers }).filter(
-								([key, value]) => value !== undefined && key !== 'method',
-							),
+							Object.entries({
+								'content-type': 'application/json',
+								host: 'localhost:7460',
+								'x-ender-key': KEY,
+								...headers,
+							}).filter(([key, value]) => value !== undefined && key !== 'method'),
 						),
 						...((headers.method ?? 'POST') === 'POST' ? { body } : {}),
 					}),
@@ -620,11 +675,12 @@ describe('ender web', () => {
 			const handle = serving({
 				answer: webApi({ builds: { allow: async () => true, diff: async () => 'diff' } }),
 				files: site,
+				key: KEY,
 			});
 			const read = origin =>
 				handle(
 					new Request('http://localhost:7460/api/builds?key=github:a/b&commit=beef000000', {
-						headers: { host: 'localhost:7460', ...(origin ? { origin } : {}) },
+						headers: { host: 'localhost:7460', 'x-ender-key': KEY, ...(origin ? { origin } : {}) },
 					}),
 				);
 
@@ -697,6 +753,12 @@ describe('ender web', () => {
 			['a null origin', { origin: 'null' }, 403],
 			['no origin', {}, 403],
 			['a rebound name', { host: 'evil.example:7460', origin: 'http://evil.example:7460' }, 403],
+			[
+				"a program on this machine, a sandboxed mod among them, naming this page's origin without the key",
+				{ origin: ORIGIN, 'x-ender-key': undefined },
+				403,
+			],
+			['a program on this machine guessing the key', { origin: ORIGIN, 'x-ender-key': 'cd'.repeat(32) }, 403],
 			['a plain-text form from this page', { origin: ORIGIN, 'content-type': 'text/plain' }, 415],
 			[
 				'a url-encoded form from this page',
@@ -724,6 +786,7 @@ describe('ender web', () => {
 					upgradedBy: async () => ({}),
 				}),
 				files: site,
+				key: KEY,
 			});
 			const unrouted = [];
 
@@ -731,7 +794,12 @@ describe('ender web', () => {
 				const response = await handle(
 					new Request(`http://localhost:7460${path}`, {
 						method,
-						headers: { 'content-type': 'application/json', host: 'localhost:7460', origin: ORIGIN },
+						headers: {
+							'content-type': 'application/json',
+							host: 'localhost:7460',
+							origin: ORIGIN,
+							'x-ender-key': KEY,
+						},
 						body: JSON.stringify(body),
 					}),
 				);
@@ -764,6 +832,7 @@ describe('ender web', () => {
 						upgradedBy: did('upgradedBy'),
 					}),
 					files: site,
+					key: KEY,
 				});
 
 				for (const [method, path, body] of WRITES) {
@@ -771,9 +840,12 @@ describe('ender web', () => {
 						new Request(`http://${headers.host ?? 'localhost:7460'}${path}`, {
 							method,
 							headers: Object.fromEntries(
-								Object.entries({ 'content-type': 'application/json', host: 'localhost:7460', ...headers }).filter(
-									([, value]) => value !== undefined,
-								),
+								Object.entries({
+									'content-type': 'application/json',
+									host: 'localhost:7460',
+									'x-ender-key': KEY,
+									...headers,
+								}).filter(([, value]) => value !== undefined),
 							),
 							body: JSON.stringify(body),
 						}),

@@ -1,4 +1,5 @@
-import { mkdir } from 'node:fs/promises';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 
 import { version } from '../../package.json';
@@ -12,7 +13,7 @@ import { publishPack } from '../gist';
 import { INSTANCE_NAME } from '../instance';
 import { parseEnderPack } from '../instance/enderPack';
 import { detach, jobRunner, shown } from '../jobs';
-import { dataRoot, paths } from '../paths';
+import { configRoot, dataRoot, paths } from '../paths';
 import { KNOWN_LOADERS } from '../meta/resolve';
 import { done, info, paint, plural } from '../out';
 import { organizationsOf, signedInAs } from '../githubAccount';
@@ -35,20 +36,50 @@ export const INSTANCE = INSTANCE_NAME;
 const GAME_VERSION = /^\w[\w.+-]{0,39}$/;
 
 /**
- * A request this server answers. It runs ender on this machine, so only a page served from here may ask: another
- * site's page fails the origin check, and a name rebound to this address fails the host check.
+ * The header the page sends this run's key in. A program on this machine can name any host and origin, and a
+ * sandboxed mod keeps the network, so the key, which it cannot read, is what tells the page from it.
  */
-export const allowed = (request, port = PORT) => {
+export const KEY_HEADER = 'x-ender-key';
+
+export const KEYLESS =
+	'This page has not got the key ender web makes each time it starts: run ender web again, or open the address it printed';
+
+/** Where a running ender web keeps its key, in ender's own config, which no sandboxed game is shown. */
+export const keyFile = port => join(configRoot(), `web-${port}.key`);
+
+export const newKey = () => randomBytes(32).toString('hex');
+
+/** The address that hands the page its key: in the fragment, which the browser keeps and never sends on. */
+export const keyedUrl = (port, key, route = '/') => `http://localhost:${port}${route}${key ? `#ender-key=${key}` : ''}`;
+
+/** The key a running ender web on the port wrote, or undefined when none is readable. */
+export const keyOf = async port => (await readFile(keyFile(port), 'utf8').catch(() => '')).trim() || undefined;
+
+const digest = text => createHash('sha256').update(text).digest();
+
+const sameKey = (given, key) => typeof given === 'string' && timingSafeEqual(digest(given), digest(key));
+
+/**
+ * Why this server will not answer a request, or undefined when it will. It runs ender on this machine: another site's
+ * page fails the origin check, a name rebound to this address fails the host check, and anything without the key fails
+ * the API, but for the one read that says an ender web is here. The site's own files hold nothing to keep.
+ */
+export const refusal = (request, { port = PORT, key }) => {
 	const local = [`localhost:${port}`, `127.0.0.1:${port}`];
 
-	if (!local.includes(request.headers.get('host'))) return false;
+	if (!local.includes(request.headers.get('host'))) return REFUSED;
+
+	const { pathname } = new URL(request.url);
+	const probe = request.method === 'GET' && pathname === '/api/ender';
+
+	if (pathname.startsWith('/api/') && !probe && !sameKey(request.headers.get(KEY_HEADER), key)) return KEYLESS;
 
 	const origin = request.headers.get('origin');
 
 	// A link followed or this page's own read names no origin; another site's read names its own, and is refused
-	if (request.method === 'GET' && origin === null) return true;
+	if (request.method === 'GET' && origin === null) return undefined;
 
-	return local.map(host => `http://${host}`).includes(origin);
+	return local.map(host => `http://${host}`).includes(origin) ? undefined : REFUSED;
 };
 
 /**
@@ -61,10 +92,14 @@ const sentAsJson = request => request.headers.get('content-type')?.split(';')[0]
  * What ender web answers each request with: nothing at all for one this machine's own page did not send, then the API,
  * then the site's files. Every write the API takes passes here first, whatever page tries it.
  */
-export const serving =
-	({ answer, files, port = PORT, seen = () => {} }) =>
-	async request => {
-		if (!allowed(request, port)) return new Response(REFUSED, { status: 403 });
+export const serving = ({ answer, files, port = PORT, key, seen = () => {} }) => {
+	if (!key) throw new Error('ender web serves its API only behind a key');
+
+	return async request => {
+		const refused = refusal(request, { port, key });
+
+		if (refused === KEYLESS) return json({ error: KEYLESS }, 403);
+		if (refused) return new Response(REFUSED, { status: 403 });
 
 		seen();
 
@@ -74,6 +109,7 @@ export const serving =
 			new Response('Not found', { status: 404 })
 		);
 	};
+};
 
 export const selfCommand = args => (isCompiled() ? [process.execPath, ...args] : [process.execPath, Bun.main, ...args]);
 
@@ -765,6 +801,11 @@ export const web = async ({ flags }) => {
 		);
 	}
 
+	// Handed on by the ender web this one restarts, so its open page keeps working; no job this one starts inherits it
+	const key = process.env.ENDER_WEB_KEY || newKey();
+
+	delete process.env.ENDER_WEB_KEY;
+
 	const jobs = jobRunner({ command: selfCommand });
 	let server;
 	/**
@@ -774,7 +815,9 @@ export const web = async ({ flags }) => {
 	const restart = async () => {
 		await server.stop(true);
 		await mkdir(paths.cache, { recursive: true });
-		detach(selfCommand(['web', '--port', String(port), '--no-open', '--until-idle']), join(paths.cache, 'web.log'));
+		detach(selfCommand(['web', '--port', String(port), '--no-open', '--until-idle']), join(paths.cache, 'web.log'), {
+			ENDER_WEB_KEY: key,
+		});
 		info(`ender web moved to the background, as the ender now installed; it stops once its page is closed`);
 		setTimeout(() => process.exit(0), 200);
 	};
@@ -789,14 +832,15 @@ export const web = async ({ flags }) => {
 		server = Bun.serve({
 			hostname: '127.0.0.1',
 			port,
-			fetch: serving({ answer, files, port, seen: watch.seen }),
+			fetch: serving({ answer, files, port, key, seen: watch.seen }),
 		});
 	} catch (error) {
 		if (error.code === 'EADDRINUSE' && (await enderAt(port))) {
-			const url = `http://localhost:${port}/`;
+			const running = await keyOf(port);
 
-			done(`ender web is already running at ${url}`);
-			await opened(url, flags);
+			done(`ender web is already running at ${keyedUrl(port, running)}`);
+			if (!running) info(`  Its key is not in ${keyFile(port)}, so the page it opens cannot change anything`);
+			await opened(keyedUrl(port, running), flags);
 
 			return 0;
 		}
@@ -811,7 +855,11 @@ export const web = async ({ flags }) => {
 		throw error;
 	}
 
-	const url = `http://localhost:${server.port}/`;
+	await mkdir(configRoot(), { recursive: true });
+	await writeFile(keyFile(server.port), key, { mode: 0o600 });
+	await chmod(keyFile(server.port), 0o600);
+
+	const url = keyedUrl(server.port, key);
 
 	done(`The index, managing this machine's instances, is at ${url}`);
 	info(

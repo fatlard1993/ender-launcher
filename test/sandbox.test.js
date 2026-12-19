@@ -3,6 +3,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 
+import { keyFile } from '../src/commands/web';
 import { gameEnv, javaHomesOf } from '../src/launch';
 import { paths } from '../src/paths';
 import {
@@ -63,6 +64,14 @@ describe.skipIf(process.platform === 'win32')("bubblewrap's arguments", () => {
 		const writable = bindsIn(args()).filter(bind => bind.startsWith('--bind '));
 
 		expect(writable).toEqual([`--bind ${gameDir()}`, `--bind ${join(paths.assets, 'skins')}`]);
+	});
+
+	test("never show it ender web's key, which is all that keeps a mod on the network from driving ender web", () => {
+		const { readOnly, writable } = gameBinds({ instance: { gameDir: gameDir() } });
+		const shows = path => [...readOnly, ...writable].some(bound => path === bound || path.startsWith(`${bound}/`));
+
+		expect(shows(keyFile(7460))).toBe(false);
+		expect(shows(join(gameDir(), 'web-7460.key'))).toBe(true);
 	});
 
 	test("give it ender's libraries, versions, assets, natives and Java to read", () => {

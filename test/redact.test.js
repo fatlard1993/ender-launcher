@@ -201,6 +201,7 @@ describe('tokens ender writes or prints', () => {
 				GITHUB_TOKEN: GITHUB,
 				GH_TOKEN: GITHUB,
 				CURSEFORGE_API_KEY: 'cf-key',
+				ENDER_WEB_KEY: 'ab'.repeat(32),
 				JAVA_HOME: '/opt/java',
 				LANG: 'en_US.UTF-8',
 				DISPLAY: ':0',
