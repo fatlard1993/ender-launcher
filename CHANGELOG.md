@@ -2,7 +2,13 @@
 
 Each release's notes, newest first. A release is published with its section here as its notes.
 
-## Unreleased
+## 0.5.2
+
+### Settings
+
+- `ender web`'s Settings page changes everything `ender config` holds: updating ender before each launch, reviewing mod updates, prereleases, memory, Java, the sandbox, sharing crashes, the index, and the GitHub token and CurseForge key, which the page never shows, only whether one is kept and where. Each instance's card has Settings for everything `ender set` holds: its Minecraft version, loader, memory, Java, the server it joins, window size, sandbox, update review and game folder. A field emptied goes back to ender's setting.
+- `ender config --json` and `ender set --json` list the settings for a program, a key only as whether it is set. `ender config githubToken -` and `ender config curseforgeKey -` read the key from stdin, out of the shell's history.
+- `ender set <key> unset` unsets any setting but the game version, loader and game folder, where it unset only the sandbox; memory and the window size are each unset as a pair.
 
 ### Launching
 
