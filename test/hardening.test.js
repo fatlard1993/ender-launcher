@@ -209,8 +209,8 @@ describe('what the game does once it is up', () => {
 
 		expect(intentOf(stored, {}).quickPlay.server).toBe('play.example.net');
 		expect(intentOf(stored, { world: 'Home' })).toMatchObject({
-			quickPlay: { server: 'play.example.net', world: 'Home' },
-			features: { is_quick_play_multiplayer: true, is_quick_play_singleplayer: true },
+			quickPlay: { server: undefined, world: 'Home' },
+			features: { is_quick_play_multiplayer: false, is_quick_play_singleplayer: true },
 		});
 		expect(() => intentOf(stored, { server: 'other', world: 'Home' })).toThrow('Pick one');
 	});

@@ -36,8 +36,8 @@ const planFor = async (manifest, side, features) =>
  */
 export const intentOf = (manifest, flags) => {
 	const asked = flags.server;
-	const server = asked ?? manifest.server;
 	const world = flags.world;
+	const server = asked ?? (world === undefined ? manifest.server : undefined);
 	const width = flags.width ?? manifest.window?.width;
 	const height = flags.height ?? manifest.window?.height;
 	const resolution = width && height ? { width, height } : undefined;
