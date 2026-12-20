@@ -549,12 +549,26 @@ describe('a packwiz pack by its pack.toml link', () => {
 });
 
 describe("a gist pack's versions", () => {
+	test('says in a line what a version changed: what it added, dropped, pinned and moved, a few names of each', async () => {
+		const { changesBetween, changesLine } = await import('../src/instance/packChanges');
+		const changes = changesBetween(
+			[['a'], ['b', '1'], ['c', '1'], ['d'], ['e'], ['f'], ['g'], ['h']],
+			[['a', '2'], ['b', '1'], ['c'], ['n1'], ['n2'], ['n3'], ['n4'], ['n5']],
+		);
+
+		expect(changesLine(changes)).toBe(
+			'adds n1, n2, n3, n4 and 1 more; drops d, e, f, g and 1 more; pins a at 2; unpins c',
+		);
+		expect(changesLine(changesBetween([['a', '1']], [['a', '2']]))).toBe('moves a from 1 to 2');
+		expect(changesLine(changesBetween([['a']], [['a']]))).toBe('the same mods as the version before');
+	});
+
 	test('lists its revisions newest first with what each plays on, reading each revision once', async () => {
 		const { gistRevisions } = await import('../src/commands/packSource');
 		const cache = await mkdtemp(join(tmpdir(), 'ender-revisions-'));
 		const files = {
-			bbbbbbb: { minecraft: '26.4', loader: 'fabric', version: '3', mods: ['a', 'b', 'c'] },
-			aaaaaaa: { minecraft: '26.3', loader: 'fabric', mods: ['a', 'b'] },
+			bbbbbbb: { minecraft: '26.4', loader: 'fabric', version: '3', mods: ['a', { spec: 'b', version: '2' }, 'c'] },
+			aaaaaaa: { minecraft: '26.3', loader: 'fabric', mods: ['a', 'b@1', 'gone'] },
 		};
 		const read = [];
 		const ask = async () => ({
@@ -579,8 +593,16 @@ describe("a gist pack's versions", () => {
 			const listed = await gistRevisions('feed', { ask, text, cache });
 
 			expect(listed).toEqual([
-				{ revision: 'bbbbbbb', at: '2026-12-08T10:00:00Z', version: '3', minecraft: '26.4', loader: 'fabric', mods: 3 },
-				{ revision: 'aaaaaaa', at: '2026-11-01T10:00:00Z', minecraft: '26.3', loader: 'fabric', mods: 2 },
+				{
+					revision: 'bbbbbbb',
+					at: '2026-12-08T10:00:00Z',
+					version: '3',
+					minecraft: '26.4',
+					loader: 'fabric',
+					mods: 3,
+					changes: { added: ['c'], dropped: ['gone'], changed: [{ key: 'b', from: '1', to: '2' }] },
+				},
+				{ revision: 'aaaaaaa', at: '2026-11-01T10:00:00Z', minecraft: '26.3', loader: 'fabric', mods: 3 },
 				{ revision: 'ccccccc', at: '2026-10-01T10:00:00Z', unreadable: true },
 			]);
 			expect(read).toContain('https://gist.githubusercontent.com/someone/feed/raw/aaaaaaa/ender.pack.json');

@@ -18,6 +18,7 @@ import { step } from '../out';
 import { paths } from '../paths';
 import { writeZip } from '../zipWriter';
 import { REPOSITORY, gistOf } from '../packSpec';
+import { changesBetween } from '../instance/packChanges';
 import { parseModSpec, refineModSpec } from './context';
 
 export { REPOSITORY, gistOf };
@@ -124,6 +125,30 @@ const gistPack = async (id, revision) => {
 export const REVISIONS_LISTED = 30;
 
 /** What each kind of pack file says it plays on, read from its text: game version, the pack's own version, mods. */
+/** An ender pack's mod as a version's list names it: its spec, and the version it pins, if any. */
+const enderNamed = mod => {
+	const spec = typeof mod === 'string' ? mod : mod?.spec;
+
+	if (typeof spec !== 'string') return undefined;
+
+	const trimmed = spec.trim();
+	const at = trimmed.lastIndexOf('@');
+	const [named, pinned] = at > 0 ? [trimmed.slice(0, at), trimmed.slice(at + 1)] : [trimmed, undefined];
+
+	return [named, typeof mod?.version === 'string' ? mod.version : pinned];
+};
+
+/**
+ * Each version with what it changed from the one before it, where both name their mods, as an ender pack or a
+ * CurseForge pack does; a packwiz pack.toml keeps its mods in another file, so it says no change.
+ */
+const withChanges = versions =>
+	versions.map(({ named, ...version }, at) => {
+		const older = versions[at + 1]?.named;
+
+		return named && older ? { ...version, changes: changesBetween(older, named) } : version;
+	});
+
 const PACK_FILES = [
 	[
 		ENDER_PACK,
@@ -135,6 +160,7 @@ const PACK_FILES = [
 				minecraft: pack.minecraft,
 				loader: pack.loader,
 				mods: Array.isArray(pack.mods) ? pack.mods.length : undefined,
+				named: Array.isArray(pack.mods) ? pack.mods.map(enderNamed).filter(Boolean) : undefined,
 			};
 		},
 	],
@@ -155,6 +181,9 @@ const PACK_FILES = [
 				version: pack.version,
 				minecraft: pack.minecraft?.version,
 				mods: Array.isArray(pack.files) ? pack.files.length : undefined,
+				named: Array.isArray(pack.files)
+					? pack.files.map(file => [`curseforge:${file.projectID}`, String(file.fileID)])
+					: undefined,
 			};
 		},
 	],
@@ -166,6 +195,12 @@ const PACK_FILES = [
 			return {
 				minecraft: pack.gameVersion,
 				mods: Array.isArray(pack.installedAddons) ? pack.installedAddons.length : undefined,
+				named: Array.isArray(pack.installedAddons)
+					? pack.installedAddons.map(addon => [
+							`curseforge:${addon.addonID}`,
+							addon.installedFile?.id === undefined ? undefined : String(addon.installedFile.id),
+						])
+					: undefined,
 			};
 		},
 	],
@@ -180,28 +215,30 @@ const readText = async url => (await fetchWithRetry(url)).text();
 const describeVersions = async (versions, { urlOf, parse, text, cache }) => {
 	await mkdir(cache, { recursive: true });
 
-	return Promise.all(
-		versions.map(async ({ revision, at }) => {
-			const kept = Bun.file(join(cache, `${revision}.txt`));
+	return withChanges(
+		await Promise.all(
+			versions.map(async ({ revision, at }) => {
+				const kept = Bun.file(join(cache, `${revision}.txt`));
 
-			try {
-				const known = await kept.exists();
-				const content = known ? await kept.text() : await text(urlOf(revision));
-				const { version, ...plays } = parse(content);
+				try {
+					const known = await kept.exists();
+					const content = known ? await kept.text() : await text(urlOf(revision));
+					const { version, ...plays } = parse(content);
 
-				if (typeof plays.minecraft !== 'string') throw new Error('names no Minecraft version');
-				if (!known) await Bun.write(kept, content);
+					if (typeof plays.minecraft !== 'string') throw new Error('names no Minecraft version');
+					if (!known) await Bun.write(kept, content);
 
-				return {
-					revision,
-					at,
-					...(typeof version === 'string' ? { version } : {}),
-					...Object.fromEntries(Object.entries(plays).filter(([, value]) => value !== undefined)),
-				};
-			} catch {
-				return { revision, at, unreadable: true };
-			}
-		}),
+					return {
+						revision,
+						at,
+						...(typeof version === 'string' ? { version } : {}),
+						...Object.fromEntries(Object.entries(plays).filter(([, value]) => value !== undefined)),
+					};
+				} catch {
+					return { revision, at, unreadable: true };
+				}
+			}),
+		),
 	);
 };
 

@@ -35,6 +35,7 @@ import { ownOf, withOwn } from '../instance/own';
 import { KINDS, reportAssets, syncAssets } from '../mods/assets';
 import { ENDER_REPOSITORY } from '../played';
 import { hasStarred } from '../stars';
+import { changesLine } from '../instance/packChanges';
 import { parseModSpec, refineModSpec, specFor, targetInstance } from './context';
 import { isRemote, packRevisions, refreshFromPack, sourceOf } from './packSource';
 
@@ -932,6 +933,7 @@ export const revision = async ({ positionals, flags }) => {
 			];
 
 			info(`  ${revisionLine(found, marks)}`);
+			if (found.changes) info(paint.dim(`           ${changesLine(found.changes)}`));
 		}
 
 		if (held && !revisions.some(found => found.revision === held))
