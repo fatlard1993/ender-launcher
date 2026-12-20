@@ -2,6 +2,14 @@
 
 Each release's notes, newest first. A release is published with its section here as its notes.
 
+## 0.5.4
+
+### Feedback in ender web
+
+- Updating ender from the page says where it is, with a bar: the download as ender counts it, the restart, and the wait for the new ender to answer, where one line stood through all three. Once the page reloads, it says which ender it is now. The count comes from the ender doing the download, so it first shows when updating from 0.5.4 to a later release.
+- `ender upgrade` counts the megabytes of the new binary as it downloads, where it said nothing between starting the download and finishing it.
+- An instance's card says what a finished job came to in ender's own words, such as "3 mods updated" or "Everything was already current", where it said "done", and its bar moves the whole time a job works, filling where ender counts and moving without a count where it cannot, where it showed only during a download.
+
 ## 0.5.3
 
 ### Launching
