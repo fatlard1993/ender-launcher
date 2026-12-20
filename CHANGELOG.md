@@ -2,6 +2,12 @@
 
 Each release's notes, newest first. A release is published with its section here as its notes.
 
+## 0.5.1
+
+### The sandbox
+
+- A sandboxed game sees a controller again: 0.5.0's sandbox showed the game the GPU but not `/dev/input` or udev's record of which devices there are controllers, so a mod like Couch Controls loaded and found no pad. Showing it the input devices shows it the keyboard and mouse too: where your user can read them, a mod can read every key pressed, whichever window has it. docs/instances.md says so beside what the X11 display leaves open.
+
 ## 0.5.0
 
 ### Sign-ins and tokens
