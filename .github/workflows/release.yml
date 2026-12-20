@@ -120,6 +120,57 @@ jobs:
           name: windows
           path: out/
 
+  # A .deb and an .rpm per architecture around the Linux binaries, each installed once here before it is published
+  linux:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-download-url: https://github.com/oven-sh/bun/releases/download/bun-v1.4.0/bun-linux-x64.zip
+      - run: bun install
+      - uses: actions/download-artifact@v8
+        with:
+          name: binaries
+          path: dist/
+      - name: nfpm
+        run: |
+          curl -fsSLo nfpm.tar.gz https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Linux_x86_64.tar.gz
+          echo '494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15  nfpm.tar.gz' | sha256sum -c
+          tar xzf nfpm.tar.gz nfpm
+      - name: packages
+        run: |
+          version="$(jq -r .version package.json)"
+          bun scripts/nfpm.js "$version" dist stage
+          mkdir out
+          for arch in amd64 arm64; do
+            for packager in deb rpm; do ./nfpm pkg -f "stage/nfpm-$arch.yaml" -p "$packager" -t out/; done
+          done
+          ls -l out
+      - name: the .deb installs, runs and uninstalls
+        run: |
+          version="$(jq -r .version package.json)"
+          sudo apt-get install -y "./out/ender_${version}-1_amd64.deb"
+          [ "$(/usr/bin/ender --version)" = "$version" ]
+          test -f /usr/share/applications/ender-launcher-links.desktop
+          sudo apt-get remove -y ender
+          ! test -e /usr/bin/ender
+      - name: the .rpm installs and runs on Fedora
+        run: |
+          version="$(jq -r .version package.json)"
+          docker run --rm -v "$PWD/out:/out:ro" -e "version=$version" fedora:latest sh -ec '
+            dnf install -y "/out/ender-$version-1.x86_64.rpm"
+            [ "$(ender --version)" = "$version" ]
+            dnf remove -y ender'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: |
+            out/*.deb
+            out/*.rpm
+
   # choco packs and pushes only on Windows, so this runs there once the release it installs from is published
   chocolatey:
     needs: publish
@@ -129,7 +180,7 @@ jobs:
     secrets: inherit
 
   publish:
-    needs: [build, macos, windows]
+    needs: [build, macos, windows, linux]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -149,7 +200,7 @@ jobs:
       - name: gather
         run: |
           mkdir dist
-          cp artifacts/binaries/* artifacts/macos/* artifacts/windows/* assets/ender.png assets/ender.icns assets/ender.ico dist/
+          cp artifacts/binaries/* artifacts/macos/* artifacts/windows/* artifacts/linux/* assets/ender.png assets/ender.icns assets/ender.ico dist/
           (cd dist && sha256sum * > SHA256SUMS)
           cat dist/SHA256SUMS
           echo "INDEX_COMMIT=$(cat artifacts/index-commit/index-commit)" >> "$GITHUB_ENV"

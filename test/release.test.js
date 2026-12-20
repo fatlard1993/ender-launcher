@@ -6,6 +6,7 @@ import { afterAll, describe, expect, test } from 'bun:test';
 
 import { formula, sumsOf } from '../scripts/formula';
 import { chocolateyPackage } from '../scripts/chocolatey';
+import { ARCHES, desktopFiles, nfpmConfig } from '../scripts/nfpm';
 import { aurPackage } from '../scripts/pkgbuild';
 import { scoopManifest } from '../scripts/scoop';
 import { IDENTITY, wingetManifests } from '../scripts/winget';
@@ -293,6 +294,43 @@ describe("the AUR's ender-bin", () => {
 	});
 });
 
+describe('the .deb and .rpm', () => {
+	const config = arch => nfpmConfig({ version: '0.2.0', arch, dist: 'dist', staged: 'stage', repository: '/repo' });
+	const placed = (arch, dst) => config(arch).contents.filter(entry => entry.dst === dst);
+
+	test("installs each architecture's binary as /usr/bin/ender, runnable by everyone", () => {
+		for (const [arch, target] of Object.entries(ARCHES)) {
+			expect(placed(arch, '/usr/bin/ender')).toEqual([
+				{ src: `dist/ender-${target}`, dst: '/usr/bin/ender', file_info: { mode: 0o755 } },
+			]);
+		}
+	});
+
+	test('carries the license where Debian and Fedora each look for it', () => {
+		expect(placed('amd64', '/usr/share/doc/ender/copyright')[0]).toMatchObject({
+			src: '/repo/LICENSE',
+			packager: 'deb',
+		});
+		expect(placed('amd64', '/usr/share/licenses/ender/LICENSE')[0]).toMatchObject({
+			src: '/repo/LICENSE',
+			packager: 'rpm',
+		});
+	});
+
+	test('puts in the app menu an Ender that runs the installed binary, and makes it what opens ender:// links', () => {
+		const files = desktopFiles();
+
+		for (const name of Object.keys(files)) expect(placed('amd64', `/usr/share/applications/${name}`)).toHaveLength(1);
+		expect(files['ender-launcher.desktop']).toContain('Exec="/usr/bin/ender" "web" "--until-idle"');
+		expect(files['ender-launcher-links.desktop']).toContain('MimeType=x-scheme-handler/ender;');
+		expect(files['ender-launcher-links.desktop']).toContain('Exec="/usr/bin/ender" "open" "--" %u');
+	});
+
+	test('refuses an architecture the release has no Linux binary for', () => {
+		expect(() => config('riscv64')).toThrow('No Linux binary for riscv64');
+	});
+});
+
 describe('the release workflow', () => {
 	const steps = async () => {
 		const workflow = Bun.YAML.parse(await textOf(join(import.meta.dir, '../.github/workflows/release.yml')));
@@ -308,6 +346,19 @@ describe('the release workflow', () => {
 		expect(names.indexOf(attest.name)).toBeLessThan(names.indexOf('publish'));
 		expect(names.indexOf(attest.name)).toBeGreaterThan(names.indexOf('gather'));
 		expect(job.permissions).toMatchObject({ contents: 'write', 'id-token': 'write', attestations: 'write' });
+	});
+
+	test('publishes the .deb and .rpm only after one of each installed and ran', async () => {
+		const workflow = Bun.YAML.parse(await textOf(join(import.meta.dir, '../.github/workflows/release.yml')));
+		const linux = workflow.jobs.linux.steps.map(step => step.name ?? step.uses);
+		const gather = workflow.jobs.publish.steps.find(step => step.name === 'gather');
+
+		expect(workflow.jobs.publish.needs).toContain('linux');
+		expect(gather.run).toContain('artifacts/linux/*');
+		expect(linux.indexOf('the .deb installs, runs and uninstalls')).toBeGreaterThan(linux.indexOf('packages'));
+		expect(linux.indexOf('the .rpm installs and runs on Fedora')).toBeGreaterThan(linux.indexOf('packages'));
+		expect(linux.at(-1)).toBe('actions/upload-artifact@v7');
+		expect(workflow.jobs.linux.steps.find(step => step.name === 'nfpm').run).toMatch(/sha256sum -c/);
 	});
 
 	test("the installer opens ender only when someone watched it install, never in a package manager's silent run", async () => {

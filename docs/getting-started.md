@@ -24,6 +24,13 @@ With Homebrew:
 brew install fatlard1993/tap/ender
 ```
 
+On Debian, Ubuntu, Fedora and their relatives, each [release](https://github.com/fatlard1993/ender-launcher/releases/latest) also carries a `.deb` and an `.rpm`, which put Ender in the app menu and set ender up to open `ender://` links for every user on the machine:
+
+```
+sudo apt install ./ender_*_amd64.deb
+sudo dnf install ./ender-*.x86_64.rpm
+```
+
 With Scoop, on Windows:
 
 ```
@@ -31,7 +38,7 @@ scoop bucket add fatlard1993 https://github.com/fatlard1993/scoop-bucket
 scoop install fatlard1993/ender
 ```
 
-Each checks the download against the release's sha256 before installing it. Every file in a release also carries a signed record of the GitHub Actions run that built it from this repository: `gh attestation verify <file> -R fatlard1993/ender-launcher` checks one. The two scripts also add an Ender icon to the app menu (`ENDER_DESKTOP=0` skips it; with Homebrew, run `ender desktop`; Scoop adds its own to the Start menu), and `ender desktop remove` takes it away. On Linux and Windows the icon comes with ender opening `ender://` links, as the index's Open in ender button makes: `ender open <link>` shows that mod's or pack's page in `ender web`, starting it if it is not running, and nothing is installed until you press Install there. The Windows installer registers them too; macOS hands such a link to an app in a way Ender.app cannot read yet. When the install folder is not on your PATH yet, the script prints the line that puts it there. `ender upgrade` brings an installed ender up to the newest release, checked against the sha256 the release lists; one Homebrew or Scoop installed is left to `brew upgrade` or `scoop update ender`.
+Each checks the download against the release's sha256 before installing it. Every file in a release also carries a signed record of the GitHub Actions run that built it from this repository: `gh attestation verify <file> -R fatlard1993/ender-launcher` checks one. The two scripts also add an Ender icon to the app menu (`ENDER_DESKTOP=0` skips it; with Homebrew, run `ender desktop`; Scoop adds its own to the Start menu), and `ender desktop remove` takes it away. On Linux and Windows the icon comes with ender opening `ender://` links, as the index's Open in ender button makes: `ender open <link>` shows that mod's or pack's page in `ender web`, starting it if it is not running, and nothing is installed until you press Install there. The Windows installer registers them too; macOS hands such a link to an app in a way Ender.app cannot read yet. When the install folder is not on your PATH yet, the script prints the line that puts it there. `ender upgrade` brings an installed ender up to the newest release, checked against the sha256 the release lists; one Homebrew or Scoop installed is left to `brew upgrade` or `scoop update ender`, and one from a `.deb` or `.rpm` is brought up to date by installing the newer release's package the same way.
 
 Then make an instance and play it:
 

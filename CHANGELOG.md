@@ -2,6 +2,12 @@
 
 Each release's notes, newest first. A release is published with its section here as its notes.
 
+## Unreleased
+
+### Installing
+
+- Each release carries a `.deb` and an `.rpm` for x64 and arm64, for Debian, Ubuntu, Fedora and their relatives. Each installs ender as `/usr/bin/ender`, puts Ender in the app menu and makes ender what opens `ender://` links, for every user on the machine. It recommends bubblewrap, which the sandbox runs the game in.
+
 ## 0.5.4
 
 ### Feedback in ender web

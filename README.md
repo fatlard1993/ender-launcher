@@ -68,6 +68,13 @@ With Homebrew:
 brew install fatlard1993/tap/ender
 ```
 
+On Debian, Ubuntu, Fedora and their relatives, each [release](https://github.com/fatlard1993/ender-launcher/releases/latest) also carries a `.deb` and an `.rpm`, which put Ender in the app menu and set ender up to open `ender://` links for every user on the machine:
+
+```
+sudo apt install ./ender_*_amd64.deb
+sudo dnf install ./ender-*.x86_64.rpm
+```
+
 With Scoop, on Windows:
 
 ```
