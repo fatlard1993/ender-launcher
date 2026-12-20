@@ -162,3 +162,35 @@ describe('replacing the binary', () => {
 		}
 	});
 });
+
+describe('downloading the new binary', () => {
+	const megabyte = new Uint8Array(1_000_000).fill(7);
+	const served = (chunks, length) =>
+		new Response(
+			new ReadableStream({
+				start(controller) {
+					for (const chunk of chunks) controller.enqueue(chunk);
+					controller.close();
+				},
+			}),
+			{ headers: length === undefined ? {} : { 'content-length': String(length) } },
+		);
+
+	test("counts the megabytes read against the file's length, in the form ender web's page shows as a bar", async () => {
+		const { readCounting } = await import('../src/download');
+		const said = [];
+		const bar = { update: line => said.push(line), clear: () => said.push('cleared') };
+		const bytes = await readCounting(served([megabyte, megabyte, megabyte], 3_000_000), { bar });
+
+		expect(bytes.length).toBe(3_000_000);
+		expect(bytes.every(byte => byte === 7)).toBe(true);
+		expect(said).toEqual(['   megabytes 1/3', '   megabytes 2/3', '   megabytes 3/3', 'cleared']);
+	});
+
+	test('reads a file whose length is not given whole, counting nothing', async () => {
+		const { readCounting } = await import('../src/download');
+		const bar = { update: () => expect.unreachable(), clear: () => expect.unreachable() };
+
+		expect((await readCounting(served([megabyte]), { bar })).length).toBe(1_000_000);
+	});
+});

@@ -1,7 +1,7 @@
 import { chmod, rename, rm } from 'node:fs/promises';
 
 import { version } from '../../package.json';
-import { fetchWithRetry, userAgent } from '../download';
+import { fetchWithRetry, readCounting, userAgent } from '../download';
 import { done, step, warn } from '../out';
 
 const LATEST = 'https://api.github.com/repos/fatlard1993/ender-launcher/releases/latest';
@@ -132,7 +132,7 @@ export const upgrade = async (
 
 	step(`Downloading ender ${latest}`);
 
-	const bytes = new Uint8Array(await (await fetchWithRetry(asset(binary))).arrayBuffer());
+	const bytes = await readCounting(await fetchWithRetry(asset(binary)));
 	const sums = await (await fetchWithRetry(asset('SHA256SUMS'))).text();
 	const expected = sums
 		.split('\n')

@@ -2,7 +2,7 @@ import { copyFile, link, mkdir, rename, unlink } from 'node:fs/promises';
 import { basename, dirname } from 'node:path';
 
 import { version } from '../package.json';
-import { detail } from './out';
+import { detail, progress } from './out';
 
 export const userAgent = `ender-launcher/${version} (github.com/fatlard1993/ender-launcher)`;
 
@@ -207,4 +207,28 @@ export const pool = async (items, worker, { concurrency = 8, onProgress } = {}) 
 	}
 
 	return results;
+};
+
+/**
+ * A response's body, read whole, counting the megabytes read against the length it gives, as `progress` shows a count:
+ * one rewritten line in a terminal, and every two seconds for ender web, whose page reads it as a bar.
+ */
+export const readCounting = async (response, { label = 'megabytes', bar = progress() } = {}) => {
+	const total = Number(response.headers.get('content-length'));
+
+	if (!response.body || !(total > 0)) return new Uint8Array(await response.arrayBuffer());
+
+	const megabytes = count => Math.floor(count / 1_000_000);
+	const chunks = [];
+	let read = 0;
+
+	for await (const chunk of response.body) {
+		chunks.push(chunk);
+		read += chunk.length;
+		bar.update(`   ${label} ${megabytes(read)}/${megabytes(total)}`);
+	}
+
+	bar.clear();
+
+	return new Uint8Array(Buffer.concat(chunks));
 };
