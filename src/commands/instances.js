@@ -8,7 +8,7 @@ import { fromPrism, identifyMods } from '../instance/import';
 import { packFrom } from '../instance/enderPack';
 import { mrpackFrom } from '../instance/mrpack';
 import { layReadme, leftOutLine, readPack, recordOverrides, unpackInto } from '../instance/pack';
-import { listedServers, placeServers, serversIn } from '../instance/servers';
+import { listedServers, placeServers } from '../instance/servers';
 import { worldsIn } from '../instance/worlds';
 import { entryKey, resolveAll, takeChosen } from '../mods';
 import { resolveVersionId } from '../meta/mojang';
@@ -546,13 +546,6 @@ const activateIfFirst = async name => {
 	return activeInstance === undefined || activeInstance === name;
 };
 
-/** The servers an instance's multiplayer list holds, to write into a pack; none before the game has made one. */
-const serversOf = async gameDir => {
-	const file = Bun.file(join(gameDir, 'servers.dat'));
-
-	return (await file.exists()) ? serversIn(new Uint8Array(await file.arrayBuffer())) : [];
-};
-
 const importPack = async (path, flags, target = path) => {
 	const side = flags.server ? 'server' : 'client';
 	const pack = await readPack(path, {
@@ -750,7 +743,7 @@ export const exportPack = async ({ positionals, flags }) => {
 	}
 
 	const { pack, left } = packFrom(manifest, {
-		servers: flags.servers ? await serversOf(manifest.gameDir) : [],
+		servers: flags.servers ? await listedServers(manifest.gameDir) : [],
 		pinLoader: flags['pin-loader'] ?? false,
 		version: flags.version,
 		author: flags.author,

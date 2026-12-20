@@ -5,13 +5,16 @@ import { TAG, field, readNbt, tagged, writeNbt } from './nbt';
 
 /**
  * The servers a servers.dat lists, as { name, address }, in its order. The game keeps its multiplayer list there as NBT,
- * a root compound holding a list `servers` of compounds, each a `name` and an `ip` among whatever else it keeps.
+ * a root compound holding a list `servers` of compounds, each a `name` and an `ip` among whatever else it keeps. A
+ * server joined by quick play, as `ender launch --server` joins one, is kept there too, `hidden`, off the list shown.
  */
 export const serversIn = bytes =>
-	(field(readNbt(bytes), 'servers')?.items ?? []).map(server => ({
-		name: field(server, 'name') ?? '',
-		address: field(server, 'ip') ?? '',
-	}));
+	(field(readNbt(bytes), 'servers')?.items ?? [])
+		.filter(server => !field(server, 'hidden'))
+		.map(server => ({
+			name: field(server, 'name') ?? '',
+			address: field(server, 'ip') ?? '',
+		}));
 
 /** The servers in a game folder's multiplayer list, none when it has no list yet. */
 export const listedServers = async gameDir => {

@@ -284,7 +284,7 @@ describe('where an instance launches into', () => {
 		return JSON.parse(lines.join(''));
 	};
 
-	test("lists a client's worlds, the one played last first, and the servers it lists, beside the one it joins unless told", async () => {
+	test("lists a client's worlds, the one played last first, and the servers its list shows, beside the one it joins unless told", async () => {
 		const manifest = await instances.create('worldly', { type: 'client' });
 		const saves = join(manifest.gameDir, 'saves');
 
@@ -304,6 +304,11 @@ describe('where an instance launches into', () => {
 								[
 									['name', { type: TAG.string, value: 'Family' }],
 									['ip', { type: TAG.string, value: 'play.family.example' }],
+								],
+								[
+									['hidden', { type: TAG.byte, value: 1 }],
+									['ip', { type: TAG.string, value: 'localhost:25599' }],
+									['name', { type: TAG.string, value: 'Minecraft Server' }],
 								],
 							],
 						},
