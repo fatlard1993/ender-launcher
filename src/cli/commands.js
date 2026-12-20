@@ -73,7 +73,10 @@ export const commands = {
 	set: {
 		summary: 'Change an instance setting',
 		usage: 'ender set [key] [value]',
-		flags: instanceFlag,
+		flags: {
+			...instanceFlag,
+			json: { type: 'boolean', description: 'Show the settings as JSON, for a program to read' },
+		},
 		run: instanceCommands.set,
 	},
 	bump: {
@@ -492,6 +495,7 @@ export const commands = {
 	config: {
 		summary: 'Read or write global settings',
 		usage: 'ender config [key] [value]',
+		flags: { json: { type: 'boolean', description: 'Show every setting as JSON, for a program to read' } },
 		run: settingsCommands.config,
 	},
 	java: {

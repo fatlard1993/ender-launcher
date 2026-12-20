@@ -257,9 +257,30 @@ const SETTABLE = new Set([
 	'sandbox',
 ]);
 
+/** The loader as ender set names its parts, and where the manifest keeps each. */
+const LOADER_PARTS = { loader: 'type', loaderVersion: 'version' };
+
+/** One setting as ender set names it, where the manifest keeps it: the loader as { type, version }, a pair as a group. */
+const settingIn = (manifest, name) => {
+	if (name in LOADER_PARTS) return manifest.loader?.[LOADER_PARTS[name]];
+
+	const [head, tail] = name.split('.');
+
+	return tail ? manifest[head]?.[tail] : manifest[head];
+};
+
+/** What an instance is made of rather than how it plays, which has no unset: a value replaces it. */
+const KEPT_SET = new Set(['minecraft', 'loader', 'loaderVersion', 'gameDir']);
+
 export const set = async ({ positionals, flags }) => {
 	const [key, ...rest] = positionals;
 	const { manifest } = await targetInstance(flags.instance);
+
+	if (key === undefined && flags.json) {
+		info(JSON.stringify(Object.fromEntries([...SETTABLE].map(name => [name, settingIn(manifest, name) ?? null]))));
+
+		return 0;
+	}
 
 	if (key === undefined) {
 		for (const name of SETTABLE) {
@@ -283,6 +304,19 @@ export const set = async ({ positionals, flags }) => {
 
 	const raw = rest.join(' ');
 
+	if (raw === 'unset') {
+		if (KEPT_SET.has(key)) throw new Error(`${key} cannot be unset, only set to another`);
+
+		// Memory and the window are a pair: half of one is no size, so either one unset leaves both to the default
+		const [group] = key.split('.');
+
+		delete manifest[group];
+		await instances.write(manifest);
+		done(`${manifest.name}: ${group} unset`);
+
+		return 0;
+	}
+
 	if (key === 'minecraft') return bump({ positionals: [raw], flags });
 
 	if (key === 'loader') {
@@ -304,7 +338,7 @@ export const set = async ({ positionals, flags }) => {
 
 		manifest.reviewUpdates = raw === 'true';
 	} else if (key === 'sandbox') {
-		manifest.sandbox = raw === 'unset' ? undefined : assertSandboxSetting(key, raw);
+		manifest.sandbox = assertSandboxSetting(key, raw);
 	} else if (NUMERIC[key]) {
 		const [group, field] = key.split('.');
 		const value = Number(raw);

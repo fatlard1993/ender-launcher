@@ -26,6 +26,9 @@ const defaults = {
 	sandbox: undefined,
 };
 
+/** The settings ender config changes, as a page lists them: everything kept but the file's format. */
+export const SETTING_NAMES = Object.keys(defaults).filter(name => name !== 'format');
+
 /** A config from ender 0.3 or before, as this ender keeps one: the repositories allowed to build were a list. */
 const upgraded = saved =>
 	saved.format === undefined && Array.isArray(saved.builds)

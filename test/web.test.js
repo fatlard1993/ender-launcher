@@ -230,6 +230,76 @@ describe('ender web', () => {
 		]);
 	});
 
+	test("reads and changes ender's settings and an instance's, answering each change with the settings ender then holds", async () => {
+		const ran = [];
+		const api = webApi({
+			run: async (args, input) => {
+				ran.push(input === undefined ? args : [...args, { stdin: input }]);
+
+				return { code: 0, stdout: '{}', stderr: '' };
+			},
+		});
+		const send = (method, path, body) => api(request(path, { method, origin: ORIGIN, body: JSON.stringify(body) }));
+
+		await api(request('/api/config'));
+		await send('PUT', '/api/config', { key: 'upgradeOnLaunch', value: true });
+		await send('PUT', '/api/config', { key: 'memory.max', value: 6144 });
+		await send('PUT', '/api/config', { key: 'javaPath', value: null });
+		await send('PUT', '/api/config', { key: 'githubToken', value: 'ghp_kept' });
+		await send('PUT', '/api/config', { key: 'githubToken', value: null });
+		await api(request('/api/instances/suite/settings'));
+		await send('PUT', '/api/instances/suite/settings', { key: 'sandbox', value: 'off' });
+		await send('PUT', '/api/instances/suite/settings', { key: 'window.width', value: null });
+
+		expect(ran).toEqual([
+			['config', '--json'],
+			['config', 'upgradeOnLaunch', 'true'],
+			['config', '--json'],
+			['config', 'memory.max', '6144'],
+			['config', '--json'],
+			['config', 'javaPath', 'unset'],
+			['config', '--json'],
+			['config', 'githubToken', '-', { stdin: 'ghp_kept' }],
+			['config', '--json'],
+			['config', 'githubToken', 'unset'],
+			['config', '--json'],
+			['set', '--json', '--instance', 'suite'],
+			['set', 'sandbox', 'off', '--instance', 'suite'],
+			['set', '--json', '--instance', 'suite'],
+			['set', 'window.width', 'unset', '--instance', 'suite'],
+			['set', '--json', '--instance', 'suite'],
+		]);
+	});
+
+	test('moves an instance to another game version as a job, since every mod moves with it', async () => {
+		const { jobs, started } = await fakeJobs();
+		const api = webApi({ jobs });
+		const response = await api(
+			request('/api/instances/suite/settings', {
+				method: 'PUT',
+				origin: ORIGIN,
+				body: JSON.stringify({ key: 'minecraft', value: '26.4' }),
+			}),
+		);
+
+		expect(response.status).toBe(202);
+		await jobs.get((await response.json()).job.id).finished;
+		expect(started).toEqual([['bump', '26.4', '--instance', 'suite']]);
+	});
+
+	test('refuses a setting the page does not change, or a value shaped like a flag, before running anything', async () => {
+		const api = webApi({ run: () => expect.unreachable() });
+		const send = (path, body) => api(request(path, { method: 'PUT', origin: ORIGIN, body: JSON.stringify(body) }));
+
+		expect((await send('/api/config', { key: 'activeInstance', value: 'other' })).status).toBe(400);
+		expect((await send('/api/config', { key: 'format', value: 2 })).status).toBe(400);
+		expect((await send('/api/config', { key: 'index', value: '--json' })).status).toBe(400);
+		expect((await send('/api/config', { key: 'prerelease', value: { on: true } })).status).toBe(400);
+		expect((await send('/api/instances/suite/settings', { key: 'account', value: 'Steve' })).status).toBe(400);
+		expect((await send('/api/instances/suite/settings', { key: 'server', value: '' })).status).toBe(400);
+		expect((await send('/api/instances/suite/settings', { key: 'minecraft', value: '--force' })).status).toBe(400);
+	});
+
 	test('refuses a player name Minecraft would not take, or one shaped like a flag, before running anything', async () => {
 		const api = webApi({ run: () => expect.unreachable() });
 		const send = (method, path, body) => api(request(path, { method, origin: ORIGIN, body: JSON.stringify(body) }));

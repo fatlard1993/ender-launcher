@@ -7,7 +7,7 @@ ender ls                     list them, with the active one marked
 ender new <name> [mod...]    create one, optionally with mods
 ender use <name>             set the active one, so later commands need no --instance
 ender info                   what it is and what is installed
-ender set [key] [value]      change a setting; bare `ender set` lists what is settable
+ender set [key] [value]      change a setting; bare `ender set` lists what is settable, --json for a program
 ender bump <version>         move to another Minecraft version, carrying the loader and mods
 ender clone <src> <name>     copy one under a new name
 ender explain                the launch plan, and where each piece of it came from
@@ -23,6 +23,8 @@ ender kept                   the game directories deleted instances left behind
 ```
 ender new suite lithium modmenu mr:sodium
 ```
+
+`ender set <key> unset` puts a setting back to what `ender config` says for every instance. Memory and the window size are each a pair, so unsetting either half unsets both; the game version, loader and game directory take only another value. The Settings page in `ender web` changes ender's own settings, and each instance's Settings on its card changes that instance's.
 
 Mods named on the line are resolved before the instance is created, so a typo leaves nothing behind to clean up, and anything they require comes along with them.
 

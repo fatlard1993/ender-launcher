@@ -408,6 +408,71 @@ describe('settings', () => {
 		);
 		await expect(config({ positionals: ['sandbox', 'true'] })).rejects.toThrow('on, off or auto');
 	});
+
+	test('--json lists every setting, unset as null; unset takes memory or the window away whole, and never what the instance is made of', async () => {
+		const { set } = await import('../src/commands/instances');
+		const printed = [];
+		const real = console.log;
+
+		await instances.create('tuned');
+		await quietly(() => set({ positionals: ['memory.max', '8192'], flags: { instance: 'tuned' } }));
+		await quietly(() => set({ positionals: ['server', 'play.example.com'], flags: { instance: 'tuned' } }));
+		console.log = line => printed.push(line);
+
+		try {
+			await set({ positionals: [], flags: { instance: 'tuned', json: true } });
+		} finally {
+			console.log = real;
+		}
+
+		const shown = JSON.parse(printed.join(''));
+		const manifestBefore = await instances.read('tuned');
+
+		expect(shown['memory.max']).toBe(8192);
+		expect(shown['memory.min']).toBe(512);
+		expect(shown.server).toBe('play.example.com');
+		expect(shown.javaPath).toBeNull();
+		expect(shown.sandbox).toBeNull();
+		expect(shown.loader).toBe(manifestBefore.loader?.type ?? null);
+		expect(shown.loaderVersion).toBe(manifestBefore.loader?.version ?? null);
+
+		await quietly(() => set({ positionals: ['memory.min', 'unset'], flags: { instance: 'tuned' } }));
+		await quietly(() => set({ positionals: ['server', 'unset'], flags: { instance: 'tuned' } }));
+
+		const manifest = await instances.read('tuned');
+
+		expect(manifest.memory).toBeUndefined();
+		expect(manifest.server).toBeUndefined();
+		await expect(set({ positionals: ['minecraft', 'unset'], flags: { instance: 'tuned' } })).rejects.toThrow(
+			'cannot be unset',
+		);
+	});
+
+	test('ender config --json lists every setting, and of a key only whether it is set', async () => {
+		const { config } = await import('../src/commands/settings');
+		const printed = [];
+		const real = console.log;
+
+		await quietly(() => config({ positionals: ['curseforgeKey', 'secret-key'] }));
+		await quietly(() => config({ positionals: ['upgradeOnLaunch', 'true'] }));
+		console.log = line => printed.push(line);
+
+		try {
+			await config({ positionals: [], flags: { json: true } });
+		} finally {
+			console.log = real;
+		}
+
+		const shown = JSON.parse(printed.join(''));
+
+		expect(printed.join('')).not.toContain('secret-key');
+		expect(shown.curseforgeKey).toEqual({ set: true });
+		expect(shown.githubToken).toEqual({ set: false });
+		expect(shown.upgradeOnLaunch).toBe(true);
+		expect(shown.javaPath).toBeNull();
+		expect(shown.memory).toEqual({ min: 512, max: 4096 });
+		expect(shown).not.toHaveProperty('format');
+	});
 });
 
 describe('importing a pack', () => {

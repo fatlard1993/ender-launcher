@@ -205,6 +205,56 @@ const STARRABLE = /^(?!\.+\/)[\w.-]+\/(?!\.+$)[\w.-]+$/;
 
 const ASKABLE = new Set(['fund', 'release']);
 
+/** What ender config holds that the page changes: all of it but the active instance, which ender use moves. */
+const CONFIGURABLE = new Set([
+	'index',
+	'javaPath',
+	'memory.min',
+	'memory.max',
+	'manageJava',
+	'prerelease',
+	'upgradeOnLaunch',
+	'reviewUpdates',
+	'shareCrashes',
+	'sandbox',
+	'githubToken',
+	'curseforgeKey',
+]);
+
+const HIDDEN_SETTINGS = new Set(['githubToken', 'curseforgeKey']);
+
+/** What ender set holds that the page changes here; the player has a route of its own, and the game version a job. */
+const INSTANCE_SETTABLE = new Set([
+	'loader',
+	'loaderVersion',
+	'gameDir',
+	'memory.min',
+	'memory.max',
+	'javaPath',
+	'server',
+	'window.width',
+	'window.height',
+	'reviewUpdates',
+	'sandbox',
+]);
+
+const BAD_SETTING = 'A setting is text, a number, true or false, or null to unset it';
+
+/**
+ * A setting's value as ender config and ender set take it, null being unset; undefined for one that is not a value, or
+ * text an argument parser would take for a flag.
+ */
+export const settingText = value => {
+	if (value === null) return 'unset';
+	if (typeof value === 'boolean') return String(value);
+	if (typeof value === 'number') return Number.isFinite(value) ? String(value) : undefined;
+	if (typeof value !== 'string') return undefined;
+
+	const text = value.trim();
+
+	return text === '' || text.startsWith('-') ? undefined : text;
+};
+
 /** A mod as the index keys it, a repository on a host it crawls, no part of it dots alone. */
 const MOD_KEY = /^(github|codeberg|gitlab):(?!\.+\/)[\w.-]+(\/(?!\.+(\/|$))[\w.-]+)+$/;
 
@@ -250,7 +300,11 @@ export const retryOf = ({ args = [], title, instance }, lines = []) => {
 
 export const webApi = ({
 	command = selfCommand,
-	run = args => collect(command(args), { env: { ...process.env, NO_COLOR: '1' } }),
+	run = (args, input) =>
+		collect(command(args), {
+			env: { ...process.env, NO_COLOR: '1' },
+			...(input === undefined ? {} : { stdin: new Blob([input]) }),
+		}),
 	jobs = jobRunner({ command }),
 	publish = publishPack,
 	stars = { list: starredRepositories, set: setStar },
@@ -284,8 +338,8 @@ export const webApi = ({
 		}
 	};
 	/** Runs a change, then answers with what `then` reads afterwards, so the page shows the state ender holds. */
-	const changeThen = async (args, then) => {
-		const { code, stdout, stderr } = await run(args);
+	const changeThen = async (args, then, input) => {
+		const { code, stdout, stderr } = await run(args, input);
 
 		if (code !== 0) return json({ error: saidByCommand(stderr || stdout) || `ender ${args.join(' ')} failed` }, 502);
 
@@ -471,6 +525,23 @@ export const webApi = ({
 			return json({ error: 'Not found' }, 404);
 		}
 
+		if (area === 'config' && name === undefined) {
+			const settings = ['config', '--json'];
+
+			if (method === 'GET') return answerJson(settings);
+			if (method !== 'PUT') return json({ error: 'Not found' }, 404);
+
+			const { key, value } = await bodyOf(request);
+			const raw = settingText(value);
+
+			if (!CONFIGURABLE.has(key)) return json({ error: 'Not a setting the page changes' }, 400);
+			if (raw === undefined) return json({ error: BAD_SETTING }, 400);
+			// A key goes to ender on stdin: in its arguments, any program on this machine could read it
+			if (HIDDEN_SETTINGS.has(key) && value !== null) return changeThen(['config', key, '-'], settings, raw);
+
+			return changeThen(['config', key, raw], settings);
+		}
+
 		if (area === 'sign-in' && name === undefined && method === 'POST') {
 			return startJob(['account', 'add', '--no-qr'], { title: 'Signing in to Microsoft' });
 		}
@@ -583,6 +654,32 @@ export const webApi = ({
 		const named = { instance: name };
 
 		if (verb === undefined && method === 'GET') return answerJson(['info', name, '--json']);
+
+		if (verb === 'settings') {
+			const settings = ['set', '--json', '--instance', name];
+
+			if (method === 'GET') return answerJson(settings);
+			if (method !== 'PUT') return json({ error: 'Not found' }, 404);
+
+			const { key, value } = await bodyOf(request);
+
+			// Moving the game version moves every mod with it, so it is a job the card follows, as an update is
+			if (key === 'minecraft') {
+				if (!GAME_VERSION.test(value ?? '')) return json({ error: 'Not a game version' }, 400);
+
+				return startJob(['bump', value, '--instance', name], {
+					title: `Moving ${name} to Minecraft ${value}`,
+					...named,
+				});
+			}
+
+			const raw = settingText(value);
+
+			if (!INSTANCE_SETTABLE.has(key)) return json({ error: 'Not a setting the page changes' }, 400);
+			if (raw === undefined) return json({ error: BAD_SETTING }, 400);
+
+			return changeThen(['set', key, raw, '--instance', name], settings);
+		}
 		if (verb === undefined && method === 'DELETE') {
 			return startJob(['delete', name, '--yes'], { title: `Deleting ${name}`, ...named });
 		}

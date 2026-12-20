@@ -1,6 +1,6 @@
 import { accounts } from '../auth';
 import { DEFAULT_PLAYER } from '../auth/adopt';
-import { githubTokenPlace, readConfig, updateConfig } from '../config';
+import { SETTING_NAMES, githubTokenPlace, readConfig, updateConfig } from '../config';
 import { installations, managedRuntimes } from '../java';
 import { installRuntime, isInstalled, publishedRuntimes, runtimeBinary } from '../runtime';
 import { done, info, paint, warn } from '../out';
@@ -12,6 +12,32 @@ const BOOLEAN = new Set(['manageJava', 'prerelease', 'upgradeOnLaunch', 'reviewU
 
 /** Settings that sign in as someone, which ender says where it keeps rather than printing. */
 const SECRET = new Set(['githubToken']);
+
+/** Keys that --json never prints, saying only whether one is set, and which "-" reads from stdin, out of argv's sight. */
+const HIDDEN = new Set(['githubToken', 'curseforgeKey']);
+
+/** Every setting as a program reads it: unset as null, and a key ender holds as whether it is set and where. */
+const asJson = async current =>
+	Object.fromEntries(
+		await Promise.all(
+			SETTING_NAMES.map(async name => {
+				const value = current[name];
+
+				if (!HIDDEN.has(name)) return [name, value ?? null];
+				if (value === undefined) return [name, { set: false }];
+
+				return [name, { set: true, ...(SECRET.has(name) ? { keptIn: await githubTokenPlace() } : {}) }];
+			}),
+		),
+	);
+
+const fromStdin = async key => {
+	const read = (await new Response(Bun.stdin.stream()).text()).trim();
+
+	if (read === '') throw new Error(`${key} was to be read from stdin, which held nothing`);
+
+	return read;
+};
 
 const shown = async (key, value) => {
 	if (value === undefined) return paint.dim('unset');
@@ -38,9 +64,15 @@ const playAs = async ([name]) => {
 	return 0;
 };
 
-export const config = async ({ positionals }) => {
+export const config = async ({ positionals, flags = {} }) => {
 	const [key, ...rest] = positionals;
 	const current = await readConfig();
+
+	if (key === undefined && flags.json) {
+		info(JSON.stringify(await asJson(current)));
+
+		return 0;
+	}
 
 	if (key === undefined) {
 		for (const [name, value] of Object.entries(current)) {
@@ -68,7 +100,7 @@ export const config = async ({ positionals }) => {
 		return 0;
 	}
 
-	const raw = rest.join(' ');
+	const raw = rest.join(' ') === '-' && HIDDEN.has(key) ? await fromStdin(key) : rest.join(' ');
 
 	if (raw === 'unset') {
 		await updateConfig(tail ? { [head]: { ...current[head], [tail]: undefined } } : { [key]: undefined });
