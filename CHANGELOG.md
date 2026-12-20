@@ -2,7 +2,13 @@
 
 Each release's notes, newest first. A release is published with its section here as its notes.
 
-## Unreleased
+## 0.5.5
+
+### Following a pack
+
+- `ender diff` lists how an instance differs from the pack it follows: the pack's mods you dropped, the versions you pinned beside the one the pack names, the mods you added, and jars put in `mods/` by hand. `ender info` lists the same. Jars moved to `mods-displaced/` are counted in one line rather than listed, as the game does not load them.
+- An instance's card in ender web shows the same: the mods dropped from its pack, each with Add back, a pin beside the pack's version with Follow the pack, and the jars ender did not put there.
+- `ender revision` says under each version of a pack what it changed from the one before: the mods it added, dropped, pinned or moved. The card's Pack versions say it too. It covers ender packs and CurseForge ones; a packwiz pack keeps its mods in another file, so its versions do not say.
 
 ### Installing
 
