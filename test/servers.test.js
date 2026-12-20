@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 
 import { parseEnderPack } from '../src/instance/enderPack';
-import { placeServers, readNbt, serversIn, writeNbt } from '../src/instance/servers';
+import { readNbt, writeNbt } from '../src/instance/nbt';
+import { placeServers, serversIn } from '../src/instance/servers';
 
 let gameDir;
 

@@ -6,6 +6,7 @@ import * as instances from '../instance';
 import { installPlan } from '../install';
 import { launch } from '../launch';
 import { resolvePlan } from '../meta/resolve';
+import { worldNamed, worldsIn } from '../instance/worlds';
 import { gameBinds, MAC_UNTRIED, sandboxHere, sandboxSettingFor } from '../sandbox';
 import { desktopNotifier } from '../notify';
 import { done, fail, info, paint, step, warn } from '../out';
@@ -89,6 +90,10 @@ export const play = async ({ positionals, flags }) => {
 
 	const settings = settingsFor(manifest, config);
 
+	if (flags.world !== undefined) {
+		flags = { ...flags, world: worldNamed(await worldsIn(manifest.gameDir), flags.world, manifest.name).folder };
+	}
+
 	if ((await accounts.readAccounts()).active === undefined && !settings.account) {
 		warn(
 			`Launching as "${DEFAULT_PLAYER}". Choose a name with "ender account add --offline <name>", or sign in with "ender account add".`,
@@ -150,6 +155,7 @@ const startClient = async (manifest, config, settings, flags, notify) => {
 	}
 
 	if (intent.quickPlay.server) step(`Joining ${intent.quickPlay.server} on launch`);
+	if (intent.quickPlay.world) step(`Opening the world ${intent.quickPlay.world} on launch`);
 
 	const before = await instances.readPlayed(manifest.name).catch(() => undefined);
 	const code = await launch(plan, manifest, {

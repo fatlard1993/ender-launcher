@@ -38,11 +38,13 @@ The game directory is the instance's own by default, but `--game-dir` points at 
 
 ```
 ender launch --server play.example.net   join a server as soon as the game is up
-ender launch --world "New World"         open a save the same way
+ender launch --world "New World"         open a world the same way, by its folder in saves/ or its name
 ender launch --width 1280 --height 720   the window size
 ender launch --dry-run                   print the java command instead of running it
 ender launch --no-sandbox                run it this once without the sandbox
 ```
+
+`--world` opens the world in place of a server set with `ender set server`, and refuses a world the instance does not have, naming the ones it does. `ender info` lists an instance's worlds and the servers in its multiplayer list, and `ender ls --json` gives each client's as `worlds` (`folder`, `name`, `lastPlayed`), `servers` (`name`, `address`) and `joins`, the server it joins unless told; `ender web`'s card launches into any of them.
 
 An instance starts once at a time. A second `ender launch` while the first is still updating, or while its game is open, says so and exits 1 rather than starting another copy that the server would turn away as a duplicate login; on Linux with xdotool it brings the open game's window to the front. Started from a desktop button, with no terminal to read, `ender launch` says the same in a desktop notification that follows the launch through: starting, opening, and a crash if there is one.
 

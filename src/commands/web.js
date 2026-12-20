@@ -642,12 +642,27 @@ export const webApi = ({
 		}
 
 		if (verb === 'launch' && method === 'POST') {
-			const { update, reviewed } = await bodyOf(request);
+			const { update, reviewed, world, server } = await bodyOf(request);
+			const into = { world, server };
+
+			if (Object.values(into).some(value => value !== undefined && (typeof value !== 'string' || value === ''))) {
+				return json({ error: 'A world or a server is named by text' }, 400);
+			}
+			if (world !== undefined && server !== undefined) {
+				return json({ error: 'A launch opens a world or joins a server, not both' }, 400);
+			}
 
 			return startJob(
-				['launch', name, ...(update ? ['--update'] : []), ...(update && reviewed ? ['--reviewed'] : [])],
+				[
+					'launch',
+					name,
+					...(update ? ['--update'] : []),
+					...(update && reviewed ? ['--reviewed'] : []),
+					...(world === undefined ? [] : ['--world', world]),
+					...(server === undefined ? [] : ['--server', server]),
+				],
 				{
-					title: `Playing ${name}`,
+					title: `Playing ${name}${world === undefined ? '' : ` in ${world}`}${server === undefined ? '' : ` on ${server}`}`,
 					...named,
 				},
 			);

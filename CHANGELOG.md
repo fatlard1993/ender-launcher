@@ -2,6 +2,13 @@
 
 Each release's notes, newest first. A release is published with its section here as its notes.
 
+## Unreleased
+
+### Launching
+
+- An instance's card in `ender web` launches straight into one of its worlds or one of the servers in its multiplayer list, the world played last first. `ender info` lists them, and `ender ls --json` and `ender info --json` give each client's `worlds`, `servers` and `joins`.
+- `ender launch --world` takes a world by the name the game shows as well as its folder, and refuses one the instance does not have, naming those it has, before the game starts. On an instance set to join a server, `--world` opens the world instead; the game was handed both before.
+
 ## 0.5.1
 
 ### The sandbox

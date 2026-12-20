@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 
 import { clone } from '../src/commands/instances';
 import { packFrom } from '../src/instance/enderPack';
+import { TAG, writeNbt } from '../src/instance/nbt';
+import { worldNamed } from '../src/instance/worlds';
 import * as kept from '../src/commands/kept';
 import * as instances from '../src/instance';
 import { paths } from '../src/paths';
@@ -245,6 +247,103 @@ describe('an instance as a page reads it', () => {
 			shaderpacks: [],
 			pack: { source: 'gh:me/pack', mods: ['modrinth:zoomify'] },
 		});
+	});
+});
+
+/** A world's level.dat as the game writes one: gzipped NBT whose Data names the world and when it was played. */
+const levelDat = (name, lastPlayed) =>
+	Bun.gzipSync(
+		writeNbt([
+			[
+				'Data',
+				{
+					type: TAG.compound,
+					value: [
+						['LevelName', { type: TAG.string, value: name }],
+						['LastPlayed', { type: TAG.long, value: BigInt(lastPlayed) }],
+					],
+				},
+			],
+		]),
+	);
+
+describe('where an instance launches into', () => {
+	const listed = async () => {
+		const { ls } = await import('../src/commands/instances');
+		const lines = [];
+		const real = console.log;
+
+		console.log = line => lines.push(line);
+
+		try {
+			await ls({ flags: { json: true } });
+		} finally {
+			console.log = real;
+		}
+
+		return JSON.parse(lines.join(''));
+	};
+
+	test("lists a client's worlds, the one played last first, and the servers it lists, beside the one it joins unless told", async () => {
+		const manifest = await instances.create('worldly', { type: 'client' });
+		const saves = join(manifest.gameDir, 'saves');
+
+		await Bun.write(join(saves, 'New World', 'level.dat'), levelDat('Our Farm', 1_000));
+		await Bun.write(join(saves, 'New World (1)', 'level.dat'), levelDat('Skyblock', 2_000));
+		await mkdir(join(saves, 'not a world'), { recursive: true });
+		await Bun.write(
+			join(manifest.gameDir, 'servers.dat'),
+			writeNbt([
+				[
+					'servers',
+					{
+						type: TAG.list,
+						value: {
+							inner: TAG.compound,
+							items: [
+								[
+									['name', { type: TAG.string, value: 'Family' }],
+									['ip', { type: TAG.string, value: 'play.family.example' }],
+								],
+							],
+						},
+					},
+				],
+			]),
+		);
+		await instances.create('hosted', { type: 'server' });
+
+		const [hosted, worldly] = (await listed()).toSorted((a, b) => a.name.localeCompare(b.name));
+
+		expect(worldly).toMatchObject({
+			worlds: [
+				{ folder: 'New World (1)', name: 'Skyblock', lastPlayed: 2_000 },
+				{ folder: 'New World', name: 'Our Farm', lastPlayed: 1_000 },
+			],
+			servers: [{ name: 'Family', address: 'play.family.example' }],
+			joins: null,
+		});
+		expect(hosted).not.toHaveProperty('worlds');
+	});
+
+	test('finds a world by its folder, or by the name it shows when only one world has it, and names them when it cannot', () => {
+		const worlds = [
+			{ folder: 'New World', name: 'Skyblock' },
+			{ folder: 'New World (1)', name: 'Skyblock' },
+			{ folder: 'Farm', name: 'Our Farm' },
+			{ folder: 'Our Farm', name: 'Old Farm' },
+		];
+
+		expect(worldNamed(worlds, 'New World (1)', 'family').folder).toBe('New World (1)');
+		expect(worldNamed(worlds, 'Our Farm', 'family').folder).toBe('Our Farm');
+		expect(worldNamed(worlds, 'Old Farm', 'family').folder).toBe('Our Farm');
+		expect(() => worldNamed(worlds, 'Skyblock', 'family')).toThrow(
+			'2 worlds are called "Skyblock"; name one by its folder: New World, New World (1)',
+		);
+		expect(() => worldNamed(worlds, 'Nether', 'family')).toThrow(
+			'family has no world "Nether"; its worlds are New World, New World (1), Farm, Our Farm',
+		);
+		expect(() => worldNamed([], 'Nether', 'family')).toThrow('family has no world "Nether", nor any world yet');
 	});
 });
 

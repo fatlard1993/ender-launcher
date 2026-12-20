@@ -343,6 +343,11 @@ describe('ender web', () => {
 		await startedJob(await post('/api/instances/family/update'));
 		await startedJob(await post('/api/instances/family/undo'));
 		await startedJob(await post('/api/instances/family/launch', { update: true }));
+		await startedJob(await post('/api/instances/family/launch', { world: 'New World (1)' }));
+		await startedJob(await post('/api/instances/family/launch', { server: 'play.family.example' }));
+		expect((await post('/api/instances/family/launch', { world: 'a', server: 'b' })).status).toBe(400);
+		expect((await post('/api/instances/family/launch', { world: '' })).status).toBe(400);
+		expect((await post('/api/instances/family/launch', { server: ['--demo'] })).status).toBe(400);
 
 		const deleted = await startedJob(await send('DELETE', '/api/instances/family'));
 		const followed = await (await api(request(`/api/jobs/${deleted.id}?from=1`))).json();
@@ -356,6 +361,8 @@ describe('ender web', () => {
 			['update', '--instance', 'family'],
 			['undo', '--instance', 'family'],
 			['launch', 'family', '--update'],
+			['launch', 'family', '--world', 'New World (1)'],
+			['launch', 'family', '--server', 'play.family.example'],
 			['delete', 'family', '--yes'],
 		]);
 		expect((await (await api(request('/api/jobs'))).json()).map(job => job.title)[0]).toBe('Deleting family');

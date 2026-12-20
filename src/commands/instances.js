@@ -8,7 +8,8 @@ import { fromPrism, identifyMods } from '../instance/import';
 import { packFrom } from '../instance/enderPack';
 import { mrpackFrom } from '../instance/mrpack';
 import { layReadme, leftOutLine, readPack, recordOverrides, unpackInto } from '../instance/pack';
-import { placeServers, serversIn } from '../instance/servers';
+import { listedServers, placeServers, serversIn } from '../instance/servers';
+import { worldsIn } from '../instance/worlds';
 import { entryKey, resolveAll, takeChosen } from '../mods';
 import { resolveVersionId } from '../meta/mojang';
 import { LOADER_SERVICES, assertKnownLoader } from '../meta/resolve';
@@ -25,6 +26,20 @@ import { parseModSpec, refineModSpec, refuseUnplaced, syncInstance, updateInstan
 import { fetchPack, follows, isRemote, resolveSpecs, sourceOf } from './packSource';
 import { NO_INSTANCES, targetInstance } from './context';
 
+/** Where a client can be launched straight into: its worlds, the servers it lists, and the one it joins unless told. */
+const destinationsOf = async manifest =>
+	manifest.type === 'client'
+		? {
+				worlds: await worldsIn(manifest.gameDir),
+				servers: await listedServers(manifest.gameDir).catch(error => {
+					warn(`${manifest.name}'s multiplayer list, servers.dat, could not be read: ${error.message}`);
+
+					return [];
+				}),
+				joins: manifest.server ?? null,
+			}
+		: {};
+
 const instanceSummary = async (manifest, config) => ({
 	name: manifest.name,
 	type: manifest.type,
@@ -35,6 +50,7 @@ const instanceSummary = async (manifest, config) => ({
 	active: manifest.name === config.activeInstance,
 	playedMs: await instances.readPlayed(manifest.name),
 	...(manifest.pack ? { pack: { source: manifest.pack.source, revision: manifest.pack.revision ?? null } } : {}),
+	...(await destinationsOf(manifest)),
 });
 
 export const ls = async ({ flags = {} } = {}) => {
@@ -199,8 +215,16 @@ export const info_ = async ({ positionals, flags }) => {
 
 		for (const line of ownLines(ownOf(manifest.pack))) info(`    ${paint.dim('your own:')} ${line}`);
 	}
-	if (manifest.type === 'client')
+	if (manifest.type === 'client') {
+		const { worlds, servers } = await destinationsOf(manifest);
+
 		info(`  played     ${plural(hoursOf(await instances.readPlayed(manifest.name)), 'hour')}`);
+
+		for (const world of worlds) {
+			info(`  world      ${world.name}${world.name === world.folder ? '' : paint.dim(` (${world.folder})`)}`);
+		}
+		for (const server of servers) info(`  server     ${server.name} ${paint.dim(server.address)}`);
+	}
 
 	for (const mod of lock.mods) {
 		info(`    ${mod.requested ? ' ' : paint.dim('+')} ${mod.name} ${paint.dim(mod.version)}`);

@@ -101,6 +101,8 @@ module.exports = {
 		'gradle',
 		'gradlew',
 		'guid',
+		'gunzip',
+		'gzipped',
 		'hardlink',
 		'hardlinks',
 		'hasher',

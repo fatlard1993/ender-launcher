@@ -103,6 +103,14 @@ export const javaHomesOf = async javaPath => [
 	...new Set([dirname(dirname(javaPath)), dirname(dirname(await realpath(javaPath).catch(() => javaPath)))]),
 ];
 
+/** What the notice of a game opening says it does once it is up. */
+const loadingThen = ({ server, world } = {}) => {
+	if (server) return `Minecraft is loading, then joins ${server}`;
+	if (world) return `Minecraft is loading, then opens the world ${world}`;
+
+	return 'Minecraft is loading';
+};
+
 export const launch = async (plan, instance, options) => {
 	const built = await buildCommand(plan, instance, options);
 	const { java, profile } = built;
@@ -145,10 +153,7 @@ export const launch = async (plan, instance, options) => {
 		secrets: secretsOf(profile),
 	});
 
-	await options.notify?.(
-		`Opening ${instance.name}`,
-		options.quickPlay?.server ? `Minecraft is loading, then joins ${options.quickPlay.server}` : 'Minecraft is loading',
-	);
+	await options.notify?.(`Opening ${instance.name}`, loadingThen(options.quickPlay));
 
 	const { code, signal } = await running;
 
