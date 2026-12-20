@@ -2,6 +2,17 @@
 
 Each release's notes, newest first. A release is published with its section here as its notes.
 
+## 0.5.3
+
+### Launching
+
+- An instance's card leaves out the servers the game keeps hidden in its multiplayer list after a quick play join, as `ender launch --server` and the `server` setting make, which each showed as another "Minecraft Server". `ender info` and `ender export --servers` leave them out too, so a pack no longer carries them.
+- The card's launch choice says which is a world and which a server, and names each server by its address beside its name.
+
+### Suggesting mods
+
+- An instance's card asks to suggest its mods only at 50 and 100 hours, until you pick or say not now, where every card kept a button as wide as the card to open the list. `ender suggest` picks them at any time.
+
 ## 0.5.2
 
 ### Settings
