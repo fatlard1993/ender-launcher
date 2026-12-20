@@ -185,7 +185,17 @@ describe.skipIf(process.platform === 'win32')('what of a Linux system the sandbo
 	test("NVIDIA's device nodes are bound beside /dev/dri", async () => {
 		const found = await linuxSystem({ env: {}, home, fs: fakeFs({ dev: ['null', 'nvidia0', 'nvidiactl'] }) });
 
-		expect(found.devices).toEqual(['/dev/dri', '/dev/nvidia0', '/dev/nvidiactl']);
+		expect(found.devices).toEqual(['/dev/dri', '/dev/nvidia0', '/dev/nvidiactl', '/dev/input']);
+	});
+
+	test("a controller is reachable: the input devices, and udev's database that names them controllers", async () => {
+		const found = await linuxSystem({ env: {}, home, fs: fakeFs({}) });
+		const binds = bindsIn(
+			bubblewrapArguments({ system: found, binds: { readOnly: [], writable: [] }, home, gameDir: home }),
+		);
+
+		expect(binds).toContain('--dev-bind-try /dev/input');
+		expect(binds).toContain('--ro-bind-try /run/udev');
 	});
 
 	test('the Wayland, PulseAudio and PipeWire sockets come from the runtime folder, and X from its own', async () => {

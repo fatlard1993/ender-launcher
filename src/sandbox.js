@@ -116,8 +116,9 @@ export const sandboxedEnvironment = (env, own = {}) => ({
 const ROOT_LINKS = ['/bin', '/sbin', '/lib', '/lib32', '/lib64', '/libx32'];
 
 /**
- * What of this Linux system the game needs to see: the system's own folders to read, the GPU's device nodes, and the
- * sockets it draws and plays sound through.
+ * What of this Linux system the game needs to see: the system's own folders to read, the GPU's and the input devices'
+ * nodes, and the sockets it draws and plays sound through. SDL finds a controller through udev's database in /run/udev:
+ * with /dev/input alone it sees the nodes but none of them as a controller.
  */
 export const linuxSystem = async ({
 	env = process.env,
@@ -125,7 +126,7 @@ export const linuxSystem = async ({
 	fs = { lstat, readdir, readlink, realpath },
 } = {}) => {
 	const links = [];
-	const readOnly = ['/usr', '/etc', '/opt', '/sys', '/nix/store'];
+	const readOnly = ['/usr', '/etc', '/opt', '/sys', '/nix/store', '/run/udev'];
 
 	for (const path of ROOT_LINKS) {
 		const stats = await fs.lstat(path).catch(() => undefined);
@@ -142,6 +143,7 @@ export const linuxSystem = async ({
 	const devices = [
 		'/dev/dri',
 		...(await fs.readdir('/dev').catch(() => [])).filter(name => /^nvidia/.test(name)).map(name => `/dev/${name}`),
+		'/dev/input',
 	];
 	const runtimeDir = env.XDG_RUNTIME_DIR;
 	const xauthority = env.XAUTHORITY ?? join(home, '.Xauthority');

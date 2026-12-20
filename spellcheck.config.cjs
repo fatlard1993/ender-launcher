@@ -301,6 +301,7 @@ module.exports = {
 		'tsrg',
 		'tty',
 		'txt',
+		'udev',
 		'uhs',
 		'uid',
 		'uint',
