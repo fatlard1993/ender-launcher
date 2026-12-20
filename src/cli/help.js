@@ -2,7 +2,7 @@ import { info, paint } from '../out';
 import { commands } from './commands';
 
 const GROUPS = [
-	['Instances', ['ls', 'new', 'use', 'info', 'set', 'bump', 'clone', 'delete', 'kept', 'import', 'export']],
+	['Instances', ['ls', 'new', 'use', 'info', 'diff', 'set', 'bump', 'clone', 'delete', 'kept', 'import', 'export']],
 	['Running', ['install', 'launch', 'explain', 'crash']],
 	[
 		'Mods',

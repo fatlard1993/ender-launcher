@@ -7,6 +7,7 @@ ender ls                     list them, with the active one marked
 ender new <name> [mod...]    create one, optionally with mods
 ender use <name>             set the active one, so later commands need no --instance
 ender info                   what it is and what is installed
+ender diff                   how it differs from the pack it follows
 ender set [key] [value]      change a setting; bare `ender set` lists what is settable, --json for a program
 ender bump <version>         move to another Minecraft version, carrying the loader and mods
 ender clone <src> <name>     copy one under a new name

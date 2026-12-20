@@ -70,6 +70,12 @@ export const commands = {
 		flags: { ...instanceFlag, json: { type: 'boolean', description: 'Show it as JSON, for a program to read' } },
 		run: instanceCommands.info_,
 	},
+	diff: {
+		summary: 'Show how an instance differs from the pack it follows',
+		usage: 'ender diff [name]',
+		flags: { ...instanceFlag, json: { type: 'boolean', description: 'Show it as JSON, for a program to read' } },
+		run: instanceCommands.diff,
+	},
 	set: {
 		summary: 'Change an instance setting',
 		usage: 'ender set [key] [value]',

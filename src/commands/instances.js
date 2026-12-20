@@ -1,4 +1,4 @@
-import { stat } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 import { accounts } from '../auth';
@@ -10,7 +10,7 @@ import { mrpackFrom } from '../instance/mrpack';
 import { layReadme, leftOutLine, readPack, recordOverrides, unpackInto } from '../instance/pack';
 import { listedServers, placeServers } from '../instance/servers';
 import { worldsIn } from '../instance/worlds';
-import { entryKey, resolveAll, takeChosen } from '../mods';
+import { displacedDir, entryKey, resolveAll, takeChosen } from '../mods';
 import { resolveVersionId } from '../meta/mojang';
 import { LOADER_SERVICES, assertKnownLoader } from '../meta/resolve';
 import { done, fail, info, paint, plural, step, warn } from '../out';
@@ -19,7 +19,7 @@ import { fileIndexIssue } from '../indexIssues';
 import { paths } from '../paths';
 import { assertSandboxSetting, sayWhatModsReach } from '../sandbox';
 import { hoursOf } from '../played';
-import { ownLines, ownOf } from '../instance/own';
+import { differsFromPack, differsLines, displacedLine, playsAsPack } from '../instance/own';
 import { specFor } from '../mods/spec';
 import { keepManifest } from '../instance/undo';
 import { parseModSpec, refineModSpec, refuseUnplaced, syncInstance, updateInstance, withoutBuildFor } from './mods';
@@ -173,6 +173,48 @@ export const use = async ({ positionals }) => {
 	return 0;
 };
 
+const jarsIn = async directory =>
+	(await readdir(directory).catch(() => [])).filter(file => file.endsWith('.jar')).sort();
+
+/** How an instance differs from the pack it follows, read from its lock and its mods folder. */
+const packDifference = async manifest => {
+	const mods = manifest.gameDir ? instances.modsDir(manifest) : undefined;
+
+	return differsFromPack(manifest, {
+		lock: await instances.readLock(manifest.name),
+		jars: mods ? await jarsIn(mods) : [],
+		displaced: mods ? await jarsIn(displacedDir(mods)) : [],
+	});
+};
+
+export const diff = async ({ positionals, flags }) => {
+	const { manifest } = await targetInstance(flags.instance ?? positionals[0]);
+
+	if (!manifest.pack) throw new Error(`${manifest.name} follows no pack, so there is nothing to compare it with`);
+
+	const differs = await packDifference(manifest);
+
+	if (flags.json) {
+		info(JSON.stringify({ source: manifest.pack.source, revision: manifest.pack.revision ?? null, ...differs }));
+
+		return 0;
+	}
+
+	if (playsAsPack(differs)) done(`${manifest.name} plays ${manifest.pack.source} as the pack has it`);
+	else {
+		info(`${paint.bold(manifest.name)} differs from ${manifest.pack.source}:`);
+
+		for (const line of differsLines(differs)) info(`  ${line}`);
+	}
+
+	const displaced = displacedLine(differs);
+
+	if (displaced) info(paint.dim(`  ${displaced}`));
+	info(paint.dim(`  as of its last update; ender update --check says what the pack has changed since`));
+
+	return 0;
+};
+
 export const info_ = async ({ positionals, flags }) => {
 	const { manifest } = await targetInstance(flags.instance ?? positionals[0]);
 	const lock = await instances.readLock(manifest.name);
@@ -188,7 +230,7 @@ export const info_ = async ({ positionals, flags }) => {
 				chosen: manifest.chosen ?? [],
 				resourcepacks: manifest.resourcepacks ?? [],
 				shaderpacks: manifest.shaderpacks ?? [],
-				...(manifest.pack ? { pack: manifest.pack } : {}),
+				...(manifest.pack ? { pack: manifest.pack, differs: await packDifference(manifest) } : {}),
 			}),
 		);
 
@@ -213,7 +255,7 @@ export const info_ = async ({ positionals, flags }) => {
 			`  follows    ${manifest.pack.source}${manifest.pack.revision ? `, held at ${manifest.pack.revision.slice(0, 7)}` : ''}`,
 		);
 
-		for (const line of ownLines(ownOf(manifest.pack))) info(`    ${paint.dim('your own:')} ${line}`);
+		for (const line of differsLines(await packDifference(manifest))) info(`    ${paint.dim('your own:')} ${line}`);
 	}
 	if (manifest.type === 'client') {
 		const { worlds, servers } = await destinationsOf(manifest);

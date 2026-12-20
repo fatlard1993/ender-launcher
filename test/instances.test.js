@@ -250,6 +250,98 @@ describe('an instance as a page reads it', () => {
 	});
 });
 
+describe('how an instance differs from the pack it follows', () => {
+	const printed = async (run, args) => {
+		const lines = [];
+		const real = console.log;
+
+		console.log = line => lines.push(line);
+
+		try {
+			await run(args);
+		} finally {
+			console.log = real;
+		}
+
+		return lines;
+	};
+
+	test("names what was dropped, pinned and added, and the jars ender did not lay down, apart from the pack's own", async () => {
+		const { diff, info_ } = await import('../src/commands/instances');
+		const manifest = await instances.create('drifted', {
+			mods: [
+				{ source: 'modrinth', id: 'sodium', version: '0.6.0' },
+				{ source: 'modrinth', id: 'carried' },
+				{ source: 'github', id: 'me/extra' },
+			],
+			pack: {
+				source: 'gist:abc',
+				mods: ['modrinth:sodium', 'modrinth:lithium'],
+				own: {
+					dropped: [{ source: 'modrinth', id: 'lithium' }],
+					pinned: { 'modrinth:sodium': { version: '0.6.0', pack: '0.7.0' } },
+				},
+			},
+		});
+		const mods = instances.modsDir(manifest);
+
+		await mkdir(join(mods, '..', 'mods-displaced'), { recursive: true });
+
+		for (const file of ['sodium.jar', 'carried.jar', 'extra.jar', 'mine.jar', 'notes.txt'])
+			await writeFile(join(mods, file), '');
+
+		await writeFile(join(mods, '..', 'mods-displaced', 'sodium-copy.jar'), '');
+		await instances.writeLock('drifted', {
+			mods: [
+				{ key: 'modrinth:sodium', filename: 'sodium.jar' },
+				{ key: 'modrinth:carried', filename: 'carried.jar' },
+				{ key: 'github:me/extra', filename: 'extra.jar' },
+			],
+			overrides: { 'mods/carried.jar': 'hash' },
+		});
+
+		const [json] = await printed(diff, { positionals: ['drifted'], flags: { json: true } });
+
+		expect(JSON.parse(json)).toEqual({
+			source: 'gist:abc',
+			revision: null,
+			dropped: ['modrinth:lithium'],
+			pinned: [{ key: 'modrinth:sodium', version: '0.6.0', pack: '0.7.0' }],
+			added: ['github:me/extra'],
+			loose: ['mine.jar'],
+			displaced: ['sodium-copy.jar'],
+		});
+		expect((await printed(diff, { positionals: ['drifted'], flags: {} })).slice(1, -1)).toEqual([
+			'  dropped modrinth:lithium',
+			'  pinned modrinth:sodium at 0.6.0, the pack has 0.7.0',
+			'  added github:me/extra, which the pack does not have',
+			'  mine.jar in mods/, put there by hand',
+			'  1 jar sits in mods-displaced/, copies of mods the pack installs, which the game does not load',
+		]);
+
+		const [page] = await printed(info_, { positionals: ['drifted'], flags: { json: true } });
+
+		expect(JSON.parse(page).differs.added).toEqual(['github:me/extra']);
+	});
+
+	test('says an instance plays its pack as the pack has it, and refuses one that follows none', async () => {
+		const { diff } = await import('../src/commands/instances');
+
+		await instances.create('faithful', {
+			mods: [{ source: 'modrinth', id: 'sodium' }],
+			pack: { source: 'gh:me/pack', mods: ['modrinth:sodium'] },
+		});
+		await instances.create('alone', {});
+		await mkdir(join(instances.modsDir(await instances.read('faithful')), '..', 'mods-displaced'), { recursive: true });
+		await writeFile(join(instances.modsDir(await instances.read('faithful')), '..', 'mods-displaced', 'old.jar'), '');
+
+		expect((await printed(diff, { positionals: ['faithful'], flags: {} }))[0]).toContain(
+			'faithful plays gh:me/pack as the pack has it',
+		);
+		await expect(diff({ positionals: ['alone'], flags: {} })).rejects.toThrow('alone follows no pack');
+	});
+});
+
 /** A world's level.dat as the game writes one: gzipped NBT whose Data names the world and when it was played. */
 const levelDat = (name, lastPlayed) =>
 	Bun.gzipSync(
