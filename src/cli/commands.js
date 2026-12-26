@@ -429,7 +429,7 @@ export const commands = {
 	},
 	server: {
 		summary: 'Server instance management',
-		usage: 'ender server <provision|start|offline|status>',
+		usage: 'ender server <provision|start|notice|offline|status>',
 		flags: instanceFlag,
 		subcommands: {
 			provision: { summary: 'Fetch or install the server for its loader', run: serveCommands.provision },
@@ -448,8 +448,23 @@ export const commands = {
 				},
 				run: serveCommands.start,
 			},
+			notice: {
+				summary: 'Hold the port of a server that is down, telling players why',
+				usage: 'ender server notice <name> <what to tell players>',
+				run: serveCommands.notice,
+			},
 			offline: { summary: 'Set online-mode=false so offline clients can join', run: serveCommands.offline },
-			status: { summary: 'Show the server instance', run: serveCommands.status },
+			status: {
+				summary: 'Show the server instance',
+				flags: {
+					...instanceFlag,
+					state: {
+						type: 'boolean',
+						description: 'Print only its state: starting, up, stopping, asleep, closed, running or stopped',
+					},
+				},
+				run: serveCommands.status,
+			},
 		},
 	},
 

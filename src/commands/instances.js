@@ -8,6 +8,7 @@ import { fromPrism, identifyMods } from '../instance/import';
 import { packFrom } from '../instance/enderPack';
 import { mrpackFrom } from '../instance/mrpack';
 import { layReadme, leftOutLine, readPack, recordOverrides, unpackInto } from '../instance/pack';
+import { sleepAfterFrom, wokenByFrom } from '../doorman/settings';
 import { listedServers, placeServers } from '../instance/servers';
 import { worldsIn } from '../instance/worlds';
 import { displacedDir, entryKey, resolveAll, takeChosen } from '../mods';
@@ -297,6 +298,8 @@ const SETTABLE = new Set([
 	'window.height',
 	'reviewUpdates',
 	'sandbox',
+	'sleepAfter',
+	'wokenBy',
 ]);
 
 /** The loader as ender set names its parts, and where the manifest keeps each. */
@@ -381,6 +384,10 @@ export const set = async ({ positionals, flags }) => {
 		manifest.reviewUpdates = raw === 'true';
 	} else if (key === 'sandbox') {
 		manifest.sandbox = assertSandboxSetting(key, raw);
+	} else if (key === 'sleepAfter' || key === 'wokenBy') {
+		if (manifest.type !== 'server') throw new Error(`${manifest.name} is a client instance; ${key} is for a server`);
+
+		manifest[key] = key === 'sleepAfter' ? sleepAfterFrom(raw) : wokenByFrom(raw);
 	} else if (NUMERIC[key]) {
 		const [group, field] = key.split('.');
 		const value = Number(raw);
@@ -392,7 +399,7 @@ export const set = async ({ positionals, flags }) => {
 
 	await instances.write(manifest);
 
-	done(`${manifest.name}: ${key} = ${raw}`);
+	done(`${manifest.name}: ${key} = ${key === 'sleepAfter' ? (manifest.sleepAfter ?? 'off') : raw}`);
 
 	if (key === 'sandbox' && raw === 'off') sayWhatModsReach(manifest.name);
 

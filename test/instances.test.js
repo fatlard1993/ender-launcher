@@ -506,6 +506,54 @@ describe('settings', () => {
 		await expect(config({ positionals: ['sandbox', 'true'] })).rejects.toThrow('on, off or auto');
 	});
 
+	test('sleepAfter and wokenBy are for a server, and each takes only what it means', async () => {
+		const { set } = await import('../src/commands/instances');
+		const change = (instance, ...positionals) => quietly(() => set({ positionals, flags: { instance } }));
+
+		await instances.create('house', { type: 'server' });
+		await instances.create('mine');
+
+		await change('house', 'sleepAfter', 'on');
+		expect((await instances.read('house')).sleepAfter).toBe('2h');
+		await change('house', 'sleepAfter', '45');
+		expect((await instances.read('house')).sleepAfter).toBe('45m');
+		await change('house', 'sleepAfter', 'off');
+		expect((await instances.read('house')).sleepAfter).toBeUndefined();
+		await expect(change('house', 'wokenBy', 'nobody')).rejects.toThrow('known or anyone');
+		await expect(change('mine', 'sleepAfter', 'on')).rejects.toThrow('mine is a client instance');
+	});
+
+	test("a server's state is its doorman's word only while the doorman runs", async () => {
+		const { status } = await import('../src/commands/serve');
+		const { writeRecord } = await import('../src/doorman/record');
+		const { processStart } = await import('../src/running');
+		const printed = spyOn(console, 'log').mockImplementation(() => {});
+		const state = async () => {
+			printed.mockClear();
+			await status({ positionals: ['house'], flags: { state: true } });
+
+			return printed.mock.calls.flat();
+		};
+
+		try {
+			await instances.create('house', { type: 'server' });
+			expect(await state()).toEqual(['stopped']);
+
+			const start = await processStart(process.pid);
+
+			await writeRecord('house', { phase: 'asleep', pid: process.pid, start });
+			expect(await state()).toEqual(['asleep']);
+
+			const gone = Bun.spawn(['true']);
+
+			await gone.exited;
+			await writeRecord('house', { phase: 'asleep', pid: gone.pid, start });
+			expect(await state()).toEqual(['stopped']);
+		} finally {
+			printed.mockRestore();
+		}
+	});
+
 	test('--json lists every setting, unset as null; unset takes memory or the window away whole, and never what the instance is made of', async () => {
 		const { set } = await import('../src/commands/instances');
 		const printed = [];

@@ -269,7 +269,11 @@ const requiredJava = async manifest => (await versionMeta(manifest.minecraft)).m
 
 const javaComponentFor = async manifest => (await versionMeta(manifest.minecraft)).meta.javaVersion?.component;
 
-export const run = async (manifest, { javaPath, memory, javaMajor, extraArgs = [], manageJava = true } = {}) => {
+/** Starts the server on this process's terminal and answers its process. */
+export const spawnServer = async (
+	manifest,
+	{ javaPath, memory, javaMajor, extraArgs = [], manageJava = true } = {},
+) => {
 	const strategy = strategyFor(manifest);
 
 	if (!(await strategy.installed(manifest))) await provision(manifest, { javaPath });
@@ -286,13 +290,13 @@ export const run = async (manifest, { javaPath, memory, javaMajor, extraArgs = [
 	detail('java', java.path);
 	detail('cwd', manifest.gameDir);
 
-	const child = Bun.spawn(command, {
+	return Bun.spawn(command, {
 		cwd: manifest.gameDir,
 		stdio: ['inherit', 'inherit', 'inherit'],
 		env: { ...process.env, ...manifest.env },
 	});
-
-	return await child.exited;
 };
+
+export const run = async (manifest, options) => (await spawnServer(manifest, options)).exited;
 
 export const launcherJarPath = manifest => strategyFor(manifest).jarPath?.(manifest);
