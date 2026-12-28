@@ -2,6 +2,18 @@
 
 Each release's notes, newest first. A release is published with its section here as its notes.
 
+## 0.5.6
+
+### Servers
+
+- A server can sleep while nobody is on it. With sleep set, `ender server start` stops the game once it has been empty for a while, 2 hours unless told otherwise, and keeps its port the whole time: the server still shows in the multiplayer list, and the game starts again when a player joins.
+- A server that sleeps takes the newest releases each time it wakes, as one started with `--update` does.
+- `ender server status --state` says in one word whether a server is running, asleep or stopped, and `ender server notice` answers on a stopped server's port with the reason.
+
+### Following a pack
+
+- A start with `--update` still updates the mods when the pack cannot be read, such as when GitHub refuses. It takes the list the pack gave last time, and the notice of the game opening says what the update missed. `ender update`, `ender follow` and `ender revision` still fail then, since they would pass an old list for the newest.
+
 ## 0.5.5
 
 ### Following a pack
