@@ -231,6 +231,43 @@ describe('updating from a pack', () => {
 		expect(manifest.pack.own).toBeUndefined();
 	});
 
+	test('a server that sleeps takes what was released since it last started, though the same ender starts it each time', async () => {
+		const { updateBeforeStart } = await import('../src/commands/mods');
+		const { record } = await import('../src/mods/catalog');
+		const mods = await import('../src/mods');
+		const instances = await import('../src/instance');
+		const index = join(home, 'index');
+		const manifest = {
+			name: 'sleepy',
+			type: 'server',
+			minecraft: '26.4',
+			loader: { type: 'fabric', version: '0.20.1' },
+			gameDir: join(home, 'sleepy'),
+			mods: [],
+		};
+		const releases = tag => write(join(index, 'mods/a/one.json'), { releases: [{ tag }] });
+		const found = [];
+		const sync = spyOn(mods, 'syncMods').mockImplementation(async () => {
+			found.push((await record('a/one', { index })).releases[0].tag);
+
+			return { lock: { mods: [] }, resolved: [], removed: [], unmanaged: [], failures: [] };
+		});
+		const log = spyOn(console, 'log').mockImplementation(() => {});
+
+		try {
+			await instances.write(manifest);
+			await releases('1.0');
+			await updateBeforeStart(manifest, {}, {});
+			await releases('1.1');
+			await updateBeforeStart(manifest, {}, {});
+		} finally {
+			sync.mockRestore();
+			log.mockRestore();
+		}
+
+		expect(found).toEqual(['1.0', '1.1']);
+	});
+
 	test('a pack that moves the instance, whose mods then cannot move with it, leaves it on the version its mods are for', async () => {
 		const { updateInstance } = await import('../src/commands/mods');
 		const mods = await import('../src/mods');

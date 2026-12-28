@@ -12,7 +12,7 @@ import { readMods } from '../mods/metadata';
 import { loaderIdFor, loaderRanges, loaderTheModsNeed } from '../mods/loaderFloor';
 import { satisfies } from '../mods/range';
 import { LOADER_SERVICES } from '../meta/resolve';
-import { checkShape, explanations, knownBad, listing, providers } from '../mods/catalog';
+import { checkShape, explanations, forgetLoaded, knownBad, listing, providers } from '../mods/catalog';
 import { ownerName, supportOf } from '../mods/support';
 import {
 	entryKey,
@@ -803,6 +803,9 @@ export const reviewUpdate = async (
 
 export const updateBeforeStart = async (manifest, config, flags) => {
 	const going = manifest.type === 'server' ? 'starting' : 'launching';
+
+	// One ender starts a sleeping server for every wake, days after it last read the index
+	forgetLoaded();
 
 	if (reviewsUpdates(manifest, config) && !flags.reviewed) {
 		const taking = await reviewUpdate(manifest, config).catch(error => {
