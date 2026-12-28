@@ -138,9 +138,9 @@ const greeting = (name, intent = INTENT.login) =>
 	]);
 
 /** Joins as `name`: `reason` once turned away, or `welcome` once the game itself answered, the socket left open. */
-const arrive = name =>
+const arrive = (name, from) =>
 	new Promise(resolve => {
-		const socket = connect({ port: doorman.port, host: '127.0.0.1' });
+		const socket = connect({ port: doorman.port, host: '127.0.0.1', ...(from ? { localAddress: from } : {}) });
 		let received = Buffer.alloc(0);
 
 		socket.on('connect', () => socket.write(greeting(name)));
@@ -547,6 +547,33 @@ describe('a running game', () => {
 
 		expect(seen).toBe(process.platform === 'linux' ? loopbackFor('127.0.0.1') : '127.0.0.1');
 		expect(loopbackFor('203.0.113.9')).not.toBe(loopbackFor('203.0.113.10'));
+	});
+
+	// A mod that lets a name in from where it was last seen would let in whoever was given that address next
+	test.if(process.platform === 'linux')('sees the same address for a player after a restart, and never another player\'s', async () => {
+		const seen = async from => {
+			await arrive('Steve', from);
+
+			return games.at(-1).from.at(-1).replace('::ffff:', '');
+		};
+
+		await open({ game: { online: () => 1 } });
+		await phase('up');
+
+		const before = await seen('127.0.0.2');
+
+		await doorman.quit(0);
+		await open({ game: { online: () => 1 } });
+		await phase('up');
+
+		expect(games.length).toBe(2);
+		expect(await seen('127.0.0.3')).not.toBe(before);
+		expect(await seen('127.0.0.2')).toBe(before);
+	});
+
+	test('keeps the addresses it has always given, which mods and bans have written down', () => {
+		expect(loopbackFor('203.0.113.9')).toBe('127.217.97.184');
+		expect(loopbackFor('203.0.113.10')).toBe('127.100.31.9');
 	});
 
 	test('is stopped and waited for when the doorman is', async () => {
