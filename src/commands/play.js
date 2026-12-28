@@ -143,7 +143,7 @@ const refuseSecondCopy = async (name, error, notify) => {
 };
 
 const startClient = async (manifest, config, settings, flags, notify) => {
-	if (flags.update) await updateBeforeStart(manifest, config, flags);
+	const missedUpdate = flags.update ? await updateBeforeStart(manifest, config, flags) : undefined;
 
 	const intent = intentOf(manifest, flags);
 	const plan = await planFor(manifest, 'client', intent.features);
@@ -166,6 +166,7 @@ const startClient = async (manifest, config, settings, flags, notify) => {
 		manageJava: config.manageJava !== false,
 		sandbox: sandboxSettingFor(manifest, config, { flag: flags.sandbox }),
 		dryRun: flags.dryRun,
+		missedUpdate,
 		notify,
 	});
 	if (code !== 0 && !flags.dryRun) {

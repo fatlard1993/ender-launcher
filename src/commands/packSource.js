@@ -439,6 +439,14 @@ export const follows = (kind, source) => FOLLOWED.has(kind) || (kind === 'cursef
 /** The newest loader of a type for a game version, or undefined for one ender keeps no service for. */
 const newestLoader = async (type, minecraft) => LOADER_SERVICES[type]?.latestLoader(minecraft);
 
+/** A pack that could not be fetched, as when its host is down or refuses: nothing of the instance has changed yet. */
+export class PackUnread extends Error {
+	constructor(source, cause) {
+		super(cause.message, { cause });
+		this.source = source;
+	}
+}
+
 /**
  * The instance's mods after its pack's newest word: what the pack names now, as it pins it, and the mods added beside
  * it kept. A mod the pack dropped goes; one added beside the pack that the pack now names becomes the pack's. A new
@@ -449,7 +457,9 @@ export const refreshFromPack = async (manifest, config, { dry = false } = {}) =>
 	const local = !isRemote(manifest.pack.source);
 	const path = local
 		? manifest.pack.source
-		: await fetchPack(manifest.pack.source, { revision: manifest.pack.revision });
+		: await fetchPack(manifest.pack.source, { revision: manifest.pack.revision }).catch(error => {
+				throw new PackUnread(manifest.pack.source, error);
+			});
 	const pack = await readPack(path, { name: manifest.name });
 
 	if (!follows(pack.kind, manifest.pack.source)) {

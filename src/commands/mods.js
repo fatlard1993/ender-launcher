@@ -37,7 +37,7 @@ import { ENDER_REPOSITORY } from '../played';
 import { hasStarred } from '../stars';
 import { changesLine } from '../instance/packChanges';
 import { parseModSpec, refineModSpec, specFor, targetInstance } from './context';
-import { isRemote, packRevisions, refreshFromPack, sourceOf } from './packSource';
+import { PackUnread, isRemote, packRevisions, refreshFromPack, sourceOf } from './packSource';
 
 /** The sources that resolve through the index. */
 const INDEXED = new Set(['github', 'codeberg', 'gitlab', 'index']);
@@ -600,17 +600,39 @@ const bringBack = async (manifest, config) => {
 };
 
 /**
+ * The instance's pack read again. On the way to `starting` it, a pack that cannot be fetched leaves the list last read
+ * from it, whose mods still update. An instance that has never read its pack has no such list, and updating it would
+ * take its mods away.
+ */
+const packNow = async (manifest, config, { dry, starting }) => {
+	try {
+		return await refreshFromPack(manifest, config, { dry });
+	} catch (error) {
+		if (!starting || !(error instanceof PackUnread) || !manifest.pack.mods?.length) throw error;
+
+		const unread = `The pack could not be read (${error.message})`;
+
+		warn(`${unread}; updating the mods it named last time`);
+
+		return { added: [], dropped: [], unread };
+	}
+};
+
+/**
  * Bring an instance's mods to the newest builds that fit: a pack-made instance first takes its pack's newest word, and
  * the pins released are those set beside the pack, never the pack's own, or `targeted` alone when given.
  */
-export const updateInstance = async (manifest, config, { targeted, flags = {} } = {}) => {
+export const updateInstance = async (manifest, config, { targeted, flags = {}, starting = false } = {}) => {
 	let packChanges = 0;
+	let unread;
 	const before = { minecraft: manifest.minecraft, loader: manifest.loader };
 
 	readAhead(manifest, config);
 
 	if (manifest.pack) {
-		const { added, dropped, moved, files, servers, letGo = [] } = await refreshFromPack(manifest, config);
+		const { added, dropped, moved, files, servers, letGo = [], ...rest } = await packNow(manifest, config, { starting });
+
+		unread = rest.unread;
 
 		packChanges =
 			added.length +
@@ -667,7 +689,7 @@ export const updateInstance = async (manifest, config, { targeted, flags = {} } 
 
 	for (const mod of changed) info(`  ${mod.name} ${paint.dim(versions.get(mod.key))} -> ${paint.green(mod.version)}`);
 
-	return { changed, failures, current: changed.length === 0 && packChanges === 0 };
+	return { changed, failures, current: changed.length === 0 && packChanges === 0, ...(unread ? { unread } : {}) };
 };
 
 /**
@@ -675,9 +697,9 @@ export const updateInstance = async (manifest, config, { targeted, flags = {} } 
  * what is installed. Answers the pack's word, the move to another game version if any, the mods' changes as
  * lockChanges gives them, and the mods that could not be resolved.
  */
-export const previewUpdate = async (manifest, config, { targeted, resolve = resolveAll } = {}) => {
+export const previewUpdate = async (manifest, config, { targeted, resolve = resolveAll, starting = false } = {}) => {
 	const planned = structuredClone(manifest);
-	const pack = planned.pack ? await refreshFromPack(planned, config, { dry: true }) : undefined;
+	const pack = planned.pack ? await packNow(planned, config, { dry: true, starting }) : undefined;
 
 	planned.mods = releasePins(planned, targeted).mods;
 
@@ -783,7 +805,7 @@ export const reviewUpdate = async (
 ) => {
 	step(`Reading what an update would change in ${manifest.name}, for you to review`);
 
-	const preview = await previewUpdate(manifest, config, { resolve });
+	const preview = await previewUpdate(manifest, config, { resolve, starting: true });
 	const lines = previewLines(preview);
 
 	if (lines.length === 0) return true;
@@ -801,6 +823,7 @@ export const reviewUpdate = async (
 	return false;
 };
 
+/** Answers what the update missed, in words for the player, or undefined when it missed nothing. */
 export const updateBeforeStart = async (manifest, config, flags) => {
 	const going = manifest.type === 'server' ? 'starting' : 'launching';
 
@@ -808,25 +831,37 @@ export const updateBeforeStart = async (manifest, config, flags) => {
 	forgetLoaded();
 
 	if (reviewsUpdates(manifest, config) && !flags.reviewed) {
+		let missed;
 		const taking = await reviewUpdate(manifest, config).catch(error => {
-			warn(`What an update would change could not be read (${error.message}); ${going} with what is installed`);
+			missed = `What an update would change could not be read (${error.message})`;
+			warn(`${missed}; ${going} with what is installed`);
 
 			return false;
 		});
 
-		if (!taking) return;
+		if (!taking) return missed;
 	}
 
 	try {
-		const result = await updateInstance(manifest, config, { flags });
+		const result = await updateInstance(manifest, config, { flags, starting: true });
 
 		if (result.failures.length > 0) {
-			warn(`${plural(result.failures.length, 'mod')} did not update; ${going} with what is installed`);
-		} else {
-			done(updatedLine(result, { held: Boolean(manifest.pack?.revision) }));
+			const missed = `${plural(result.failures.length, 'mod')} did not update`;
+
+			warn(`${missed}; ${going} with what is installed`);
+
+			return result.unread ? `${result.unread}, and ${missed}` : missed;
 		}
+
+		done(updatedLine(result, { held: Boolean(manifest.pack?.revision) }));
+
+		return result.unread;
 	} catch (error) {
-		warn(`The update did not run (${error.message}); ${going} with what is installed`);
+		const missed = `The update did not run (${error.message})`;
+
+		warn(`${missed}; ${going} with what is installed`);
+
+		return missed;
 	}
 };
 

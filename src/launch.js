@@ -111,6 +111,10 @@ const loadingThen = ({ server, world } = {}) => {
 	return 'Minecraft is loading';
 };
 
+/** The notice of a game opening, with what its update missed: from a desktop button, no terminal line is seen. */
+export const openingNotice = ({ quickPlay, missedUpdate }) =>
+	missedUpdate ? `${loadingThen(quickPlay)}. ${missedUpdate}` : loadingThen(quickPlay);
+
 export const launch = async (plan, instance, options) => {
 	const built = await buildCommand(plan, instance, options);
 	const { java, profile } = built;
@@ -153,7 +157,7 @@ export const launch = async (plan, instance, options) => {
 		secrets: secretsOf(profile),
 	});
 
-	await options.notify?.(`Opening ${instance.name}`, loadingThen(options.quickPlay));
+	await options.notify?.(`Opening ${instance.name}`, openingNotice(options));
 
 	const { code, signal } = await running;
 
@@ -165,7 +169,10 @@ export const launch = async (plan, instance, options) => {
 
 	const ending = await endingOf(instance, { code, signal, started, log: logPath });
 
-	await recordLaunch(instance.name, ending).catch(error =>
+	await recordLaunch(instance.name, {
+		...ending,
+		...(options.missedUpdate ? { missedUpdate: options.missedUpdate } : {}),
+	}).catch(error =>
 		warn(`This launch was not recorded for ender crash: ${error.message}`),
 	);
 

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 
+import { withFetch } from './fetch';
 import { zipped } from './jars';
 
 let home;
@@ -266,6 +267,95 @@ describe('updating from a pack', () => {
 		}
 
 		expect(found).toEqual(['1.0', '1.1']);
+	});
+
+	describe('starting while the pack cannot be read', () => {
+		const refused = () => Response.json({ message: 'API rate limit exceeded' }, { status: 403 });
+		const start = async (name, { pack = {}, settings = {}, answer = refused, failures = [] } = {}) => {
+			const { updateBeforeStart } = await import('../src/commands/mods');
+			const mods = await import('../src/mods');
+			const instances = await import('../src/instance');
+			const manifest = {
+				name,
+				type: 'client',
+				minecraft: '26.4',
+				loader: { type: 'fabric', version: '0.20.1' },
+				gameDir: join(home, name),
+				mods: [
+					{ source: 'github', id: 'a/one' },
+					{ source: 'github', id: 'me/mine' },
+				],
+				pack: { source: `gist:${'a'.repeat(32)}`, mods: ['github:a/one'], ...pack },
+			};
+			const synced = [];
+			const said = [];
+			const sync = spyOn(mods, 'syncMods').mockImplementation(async ({ entries }) => {
+				synced.push(entries.map(mod => mod.id));
+
+				return { lock: { mods: [] }, resolved: [], removed: [], unmanaged: [], failures };
+			});
+			const resolved = spyOn(mods, 'resolveAll').mockImplementation(async () => []);
+			const log = spyOn(console, 'log').mockImplementation(() => {});
+			const warned = spyOn(console, 'warn').mockImplementation(line => said.push(line));
+
+			try {
+				await instances.write(manifest);
+
+				const missed = await withFetch(answer, () => updateBeforeStart(manifest, settings, {}));
+
+				return { missed, synced, said, after: await instances.read(name) };
+			} finally {
+				for (const spy of [sync, resolved, log, warned]) spy.mockRestore();
+			}
+		};
+
+		test('updates the mods the pack named last time, and those beside it, and answers what it missed', async () => {
+			const { missed, synced, said, after } = await start('refused');
+
+			expect(synced).toEqual([['a/one', 'me/mine']]);
+			expect(missed).toMatch(/^The pack could not be read \(.*403/);
+			expect(said.join()).toContain('updating the mods it named last time');
+			expect(after.pack.mods).toEqual(['github:a/one']);
+		});
+
+		test('says both when a mod could not update either', async () => {
+			const { missed } = await start('both', { failures: [{ resolution: { key: 'github:a/one' }, error: new Error('gone') }] });
+
+			expect(missed).toMatch(/^The pack could not be read \(.*\), and 1 mod did not update$/);
+		});
+
+		test('leaves an instance that never read its pack alone, which would lose its mods', async () => {
+			const { missed, synced } = await start('unread', { pack: { mods: [] } });
+
+			expect(synced).toEqual([]);
+			expect(missed).toMatch(/^The update did not run/);
+		});
+
+		test('does not take a pack that was read and is broken for one that could not be', async () => {
+			const files = { 'ender.pack.json': { filename: 'ender.pack.json', content: '{ "mods": 3' } };
+			const { missed, synced } = await start('broken', {
+				answer: () => Response.json({ files, history: [{ version: 'b'.repeat(40) }] }),
+			});
+
+			expect(synced).toEqual([]);
+			expect(missed).toMatch(/^The update did not run/);
+		});
+
+		test('the notice of the game opening says it, as nothing else does from a desktop button', async () => {
+			const { openingNotice } = await import('../src/launch');
+
+			expect(openingNotice({ quickPlay: {} })).toBe('Minecraft is loading');
+			expect(openingNotice({ quickPlay: {}, missedUpdate: 'The pack could not be read (403)' })).toBe(
+				'Minecraft is loading. The pack could not be read (403)',
+			);
+		});
+
+		test('an update asked for by itself fails, rather than pass for the newest list', async () => {
+			const { updateInstance } = await import('../src/commands/mods');
+			const manifest = { name: 'asked', mods: [], pack: { source: `gist:${'a'.repeat(32)}`, mods: ['github:a/one'] } };
+
+			await expect(withFetch(refused, () => updateInstance(manifest, {}))).rejects.toThrow('403');
+		});
 	});
 
 	test('a pack that moves the instance, whose mods then cannot move with it, leaves it on the version its mods are for', async () => {

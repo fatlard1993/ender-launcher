@@ -80,7 +80,7 @@ On macOS ender has a `sandbox-exec` profile with the same intent, which denies t
 
 ## When it crashes
 
-Every launch keeps a copy of what the game printed, in the instance's `launches/` folder (the newest 10), and a line in `launches.jsonl` saying how it ended and which files it left: the game's crash report, and the report Java itself writes when the game dies below Java, `hs_err_pid*.log`. Whenever the game closes on its own, ender notes the mods it had, and every sync that changes them adds an entry to `history.jsonl`.
+Every launch keeps a copy of what the game printed, in the instance's `launches/` folder (the newest 10), and a line in `launches.jsonl` saying how it ended and which files it left: the game's crash report, and the report Java itself writes when the game dies below Java, `hs_err_pid*.log`. A launch whose update missed something says what in `missedUpdate`. Whenever the game closes on its own, ender notes the mods it had, and every sync that changes them adds an entry to `history.jsonl`.
 
 So a crash ends with ender's reading of it, and `ender crash` says the whole of it:
 
