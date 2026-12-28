@@ -240,7 +240,7 @@ describe('a sleeping server', () => {
 	});
 
 	test('drops connections that say nothing, and past a limit does not take them', async () => {
-		await asleep({ times: { greeting: 300 } });
+		await asleep({ times: { greeting: 1500 } });
 
 		const silent = Array.from({ length: MOST_AT_THE_DOOR + 20 }, () => {
 			const socket = connect({ port: doorman.port, host: '127.0.0.1' });
