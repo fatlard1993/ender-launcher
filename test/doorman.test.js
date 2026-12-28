@@ -242,13 +242,21 @@ describe('a sleeping server', () => {
 	test('drops connections that say nothing, and past a limit does not take them', async () => {
 		await asleep({ times: { greeting: 1500 } });
 
-		const silent = Array.from({ length: MOST_AT_THE_DOOR + 20 }, () => {
-			const socket = connect({ port: doorman.port, host: '127.0.0.1' });
+		const silent = [];
 
-			socket.on('error', () => {});
+		// A few at a time: macOS and Windows refuse some of hundreds opened at once, and the door never fills
+		while (silent.length < MOST_AT_THE_DOOR + 20) {
+			await Promise.all(
+				Array.from({ length: 23 }, () => {
+					const socket = connect({ port: doorman.port, host: '127.0.0.1' });
 
-			return new Promise(resolve => socket.on('close', resolve));
-		});
+					socket.on('error', () => {});
+					silent.push(new Promise(resolve => socket.on('close', resolve)));
+
+					return new Promise(resolve => socket.on('connect', resolve).on('close', resolve));
+				}),
+			);
+		}
 
 		await Bun.sleep(100);
 		expect(await askStatus(doorman.port, { timeout: 100 })).toBeUndefined();
