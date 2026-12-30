@@ -13,7 +13,7 @@ import { detectPack, layReadme, readPack, readmeBeside, updateOverrides } from '
 import { placeServers } from '../instance/servers';
 import { LOADER_SERVICES } from '../meta/resolve';
 import { entryKey } from '../mods';
-import { newestAsset } from '../mods/github';
+import { newestAsset, token } from '../mods/github';
 import { step } from '../out';
 import { paths } from '../paths';
 import { writeZip } from '../zipWriter';
@@ -78,7 +78,7 @@ const repositoryPack = async (repository, revision) => {
 
 /** A gist as GitHub's API answers it, at its newest revision or the one named. */
 const readGist = async (id, revision) => {
-	const { githubToken } = await readConfig();
+	const githubToken = await token((await readConfig()).githubToken);
 
 	return fetchJson(`https://api.github.com/gists/${id}${revision ? `/${revision}` : ''}`, {
 		headers: {

@@ -52,6 +52,28 @@ describe('where a pack is read from again', () => {
 	});
 });
 
+test("a gist is read with the sign-in GitHub's mods are read with, past the sixty reads an hour of none", async () => {
+	const { fetchPack } = await import('../src/commands/packSource');
+	const files = { 'ender.pack.json': { filename: 'ender.pack.json', content: '{}' } };
+	const before = process.env.GITHUB_TOKEN;
+
+	process.env.GITHUB_TOKEN = 'signed-in';
+
+	try {
+		await withFetch(
+			() => Response.json({ files }),
+			async asked => {
+				await fetchPack(`gist:${'c'.repeat(32)}`);
+
+				expect(asked[0].headers.authorization).toBe('Bearer signed-in');
+			},
+		);
+	} finally {
+		if (before === undefined) delete process.env.GITHUB_TOKEN;
+		else process.env.GITHUB_TOKEN = before;
+	}
+});
+
 describe('updating from a pack', () => {
 	const write = async (path, pack) => Bun.write(path, JSON.stringify(pack));
 
