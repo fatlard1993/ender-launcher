@@ -27,9 +27,12 @@ const SLEEP_AFTER = 150;
 let gameDir, doorman, games, opened, said, saved;
 
 /** A game: it answers the list with who is on, greets a login by name, and exits when stopped, all as slowly as told. */
-const fakeGame = async (port, { ready = 0, stops = 0, fails, online = () => 0, mute = () => false } = {}) => {
+const fakeGame = async (
+	port,
+	{ ready = 0, stops = 0, fails, online = () => 0, mute = () => false, answers = 0, sleepAfter = SLEEP_AFTER } = {},
+) => {
 	const { promise: exited, resolve: exit } = Promise.withResolvers();
-	const game = { port, exited, exit, logins: [], from: [], stopped: 0, sleepAfter: SLEEP_AFTER };
+	const game = { port, exited, exit, logins: [], from: [], stopped: 0, sleepAfter };
 	const sockets = new Set();
 
 	const server = createServer(socket => {
@@ -38,7 +41,7 @@ const fakeGame = async (port, { ready = 0, stops = 0, fails, online = () => 0, m
 		sockets.add(socket);
 		socket.on('error', () => {});
 		socket.on('close', () => sockets.delete(socket));
-		socket.on('data', chunk => {
+		socket.on('data', async chunk => {
 			received = Buffer.concat([received, chunk]);
 
 			const first = readPacket(received);
@@ -51,6 +54,7 @@ const fakeGame = async (port, { ready = 0, stops = 0, fails, online = () => 0, m
 
 			if (second.body.length === 0) {
 				if (mute()) return socket.destroy();
+				if (answers > 0) await Bun.sleep(answers);
 
 				socket.write(
 					statusAnswer({
@@ -494,6 +498,126 @@ describe('somebody arriving while it stops', () => {
 	});
 });
 
+describe('told to sleep', () => {
+	const HOUR = 3_600_000;
+
+	const up = async ({ game = {}, ...options } = {}) => {
+		const games_ = Array.isArray(game) ? game : [game];
+
+		await open({ ...options, game: games_.map(one => ({ sleepAfter: HOUR, ...one })) });
+		await phase('up');
+	};
+
+	test('saves, sleeps and wakes on a join, without the wait', async () => {
+		const progress = [];
+
+		await up();
+		expect(await doorman.sleep({ progress: one => progress.push(one.state) })).toEqual({ state: 'asleep' });
+		expect(progress).toEqual(['asking', 'stopping']);
+		expect(games[0].stopped).toBe(1);
+		expect(saved.phase).toBe('asleep');
+		expect(await line()).toBe('Sleeping, join to wake it');
+		expect(await doorman.sleep()).toEqual({ state: 'asleep' });
+		expect((await arrive('Steve')).welcome).toBe(true);
+	});
+
+	test('stays up with somebody on, naming them, unless forced', async () => {
+		await up({ game: { online: () => 1 } });
+		expect(await doorman.sleep()).toEqual({ state: 'occupied', online: 1, joining: 0, names: ['Alex'] });
+		expect(doorman.phase()).toBe('up');
+		expect(games[0].stopped).toBe(0);
+		expect(await doorman.sleep({ force: true })).toEqual({ state: 'asleep' });
+	});
+
+	test('stays up for a join that arrives while the game is asked who is on', async () => {
+		await up({ game: { answers: 150 } });
+
+		const asked = doorman.sleep();
+
+		await Bun.sleep(30);
+		await arrive('Steve');
+		expect(await asked).toMatchObject({ state: 'occupied', online: 0, joining: 1 });
+		expect(games[0].stopped).toBe(0);
+	});
+
+	test('starts again for a join that arrives as it stops, and says for whom', async () => {
+		await up({ game: { stops: 150 } });
+
+		const asked = doorman.sleep();
+
+		await phase('stopping');
+
+		const other = doorman.sleep();
+
+		expect((await arrive('Steve')).welcome).toBe(true);
+		expect(await asked).toEqual({ state: 'woken', by: 'Steve' });
+		expect(await other).toEqual({ state: 'woken', by: 'Steve' });
+		expect(games[1].logins).toEqual(['Steve']);
+	});
+
+	test('stays up when the game does not say who is on, unless forced', async () => {
+		let mute = false;
+
+		await up({ game: { mute: () => mute } });
+		mute = true;
+		expect(await doorman.sleep()).toEqual({ state: 'unanswered' });
+		expect(doorman.phase()).toBe('up');
+		expect(await doorman.sleep({ force: true })).toEqual({ state: 'asleep' });
+	});
+
+	test('while it starts, is down for repairs or is being stopped, says which', async () => {
+		await open({ game: { ready: 60_000 }, record: { starts: [40_000] } });
+		await until(() => games.length === 1, 'a start');
+		expect(await doorman.sleep()).toEqual({ state: 'starting', ready: 'in about 40 seconds' });
+		doorman.quit(0);
+		expect(await doorman.sleep()).toEqual({ state: 'stopped' });
+
+		await open({ closed: 'Down for repairs', startGame: undefined });
+		expect(await doorman.sleep()).toEqual({ state: 'closed' });
+	});
+
+	test('says so when it had to be killed', async () => {
+		await up({ game: { stops: 60_000 }, times: { stop: 50 } });
+		expect(await doorman.sleep()).toEqual({ state: 'asleep', code: 137 });
+	});
+
+	test('does not count against whoever woke it', async () => {
+		await up({ record: { starts: [60_000] } });
+		await doorman.sleep();
+
+		for (const wakes of [2, 3]) {
+			expect((await arrive('Steve')).reason).toContain('starting');
+			await until(() => games.length === wakes, `wake ${wakes}`);
+			await phase('up');
+			await doorman.sleep();
+		}
+
+		expect(saved.wasted).toBeUndefined();
+	});
+
+	test('leaves no look at an earlier game behind to run beside the next', async () => {
+		let asked = 0;
+		const online = () => {
+			asked++;
+
+			return 1;
+		};
+
+		await up({ game: { online }, times: { idleCheck: 200 } });
+
+		for (const wakes of [2, 3, 4]) {
+			await doorman.sleep({ force: true });
+			await arrive('Steve').then(({ socket }) => socket.destroy());
+			await until(() => games.length === wakes, `wake ${wakes}`);
+			await phase('up');
+		}
+
+		asked = 0;
+		await Bun.sleep(500);
+		expect(asked).toBeLessThanOrEqual(3);
+	});
+});
+
 describe('a start that fails', () => {
 	test('ends the doorman with its status, tells who waited, and is remembered', async () => {
 		await asleep({ game: [{}, { fails: 3, ready: 100 }] });
@@ -558,26 +682,29 @@ describe('a running game', () => {
 	});
 
 	// A mod that lets a name in from where it was last seen would let in whoever was given that address next
-	test.if(process.platform === 'linux')('sees the same address for a player after a restart, and never another player\'s', async () => {
-		const seen = async from => {
-			await arrive('Steve', from);
+	test.if(process.platform === 'linux')(
+		"sees the same address for a player after a restart, and never another player's",
+		async () => {
+			const seen = async from => {
+				await arrive('Steve', from);
 
-			return games.at(-1).from.at(-1).replace('::ffff:', '');
-		};
+				return games.at(-1).from.at(-1).replace('::ffff:', '');
+			};
 
-		await open({ game: { online: () => 1 } });
-		await phase('up');
+			await open({ game: { online: () => 1 } });
+			await phase('up');
 
-		const before = await seen('127.0.0.2');
+			const before = await seen('127.0.0.2');
 
-		await doorman.quit(0);
-		await open({ game: { online: () => 1 } });
-		await phase('up');
+			await doorman.quit(0);
+			await open({ game: { online: () => 1 } });
+			await phase('up');
 
-		expect(games.length).toBe(2);
-		expect(await seen('127.0.0.3')).not.toBe(before);
-		expect(await seen('127.0.0.2')).toBe(before);
-	});
+			expect(games.length).toBe(2);
+			expect(await seen('127.0.0.3')).not.toBe(before);
+			expect(await seen('127.0.0.2')).toBe(before);
+		},
+	);
 
 	test('keeps the addresses it has always given, which mods and bans have written down', () => {
 		expect(loopbackFor('203.0.113.9')).toBe('127.217.97.184');

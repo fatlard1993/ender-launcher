@@ -120,6 +120,8 @@ export const openDoorman = async ({
 	let stoppingAt;
 	let emptySince;
 	let wokenFor;
+	let wokenByName;
+	let sleeping;
 	let anyoneCame = false;
 	let wakeNext;
 	let over = false;
@@ -321,7 +323,10 @@ export const openDoorman = async ({
 		await enter('up');
 		say(`Ready after ${inWords(Date.now() - startedAt)}; sleeps once empty for ${inWords(game.sleepAfter)}`);
 		game.exited.then(code => phase === 'up' && end(code));
-		later(lookIn, times.idleCheck);
+
+		const up = game;
+
+		later(() => lookIn(up), times.idleCheck);
 	};
 
 	const wasted = () => {
@@ -335,10 +340,10 @@ export const openDoorman = async ({
 		wokenFor = undefined;
 	};
 
-	const sleep = async () => {
+	const stopToSleep = async why => {
 		phase = 'stopping';
 		stoppingAt = Date.now();
-		say(`Empty for ${inWords(Date.now() - emptySince)}, so the server is stopping to sleep`);
+		say(`${why}, so the server is stopping to sleep`);
 		wasted();
 
 		const stuck = later(() => {
@@ -352,26 +357,37 @@ export const openDoorman = async ({
 		const code = await game.exited;
 
 		clearTimeout(stuck);
-		if (over) return;
+		if (over) return { state: 'stopped' };
 
-		if (![0, 143].includes(code)) complain(`The server stopped with ${code} on its way to sleep; its log says why`);
+		const unclean = [0, 143].includes(code) ? {} : { code };
+
+		if (unclean.code !== undefined) complain(`The server stopped with ${code} on its way to sleep; its log says why`);
 
 		record.stopTook = Date.now() - stoppingAt;
 		game = undefined;
 
-		if (wakeNext !== undefined) return wake(wakeNext);
+		if (wakeNext === undefined) await enter('asleep');
+		else wake(wakeNext);
 
-		await enter('asleep');
-		if (wakeNext === undefined) say('Asleep; somebody who has joined before wakes it by joining');
+		if (phase !== 'asleep') return { state: 'woken', by: wokenByName, ...unclean };
+
+		say('Asleep; somebody who has joined before wakes it by joining');
+
+		return { state: 'asleep', ...unclean };
 	};
 
+	/** Stops the game in the turn it is called; `sleeping` is how that ends, for whoever asks while it stops. */
+	const sleep = why => (sleeping = stopToSleep(why));
+
+	const onlineIn = status => (typeof status === 'object' ? (status.players?.online ?? 0) : logins.size);
+
 	/** Asks a running game who is on, and once it has been empty long enough, stops it in the same turn as the answer. */
-	const lookIn = async () => {
-		if (phase !== 'up' || over) return;
+	const lookIn = async looked => {
+		if (game !== looked || phase !== 'up' || over) return;
 
 		const status = await readiness();
 
-		if (phase !== 'up' || over) return;
+		if (game !== looked || phase !== 'up' || over) return;
 
 		if (status === undefined && !unanswered) {
 			complain('The game does not answer who is on, so it is not put to sleep');
@@ -379,20 +395,70 @@ export const openDoorman = async ({
 
 		unanswered = status === undefined;
 
-		const online = typeof status === 'object' ? (status.players?.online ?? 0) : logins.size;
+		const online = onlineIn(status);
 
 		if (online > 0) anyoneCame = true;
 		if (online > 0 || unanswered) emptySince = Date.now();
 
 		keepStatus(status);
 
-		if (logins.size === 0 && Date.now() - emptySince >= game.sleepAfter) return sleep();
+		const empty = Date.now() - emptySince;
 
-		later(lookIn, times.idleCheck);
+		if (logins.size === 0 && empty >= game.sleepAfter) return sleep(`Empty for ${inWords(empty)}`);
+
+		later(() => lookIn(looked), times.idleCheck);
+	};
+
+	/**
+	 * Sleeps now rather than once empty for long enough, and answers how that went: `asleep`, `woken` by somebody who
+	 * joined as it stopped, or what kept it from sleeping. Only `force` stops it with somebody on or at the door.
+	 */
+	const sleepNow = async ({ force = false, progress = () => {} } = {}) => {
+		if (over) return { state: 'stopped' };
+
+		if (phase === 'stopping') {
+			progress({ state: 'stopping', already: true });
+
+			return sleeping;
+		}
+
+		if (phase === 'starting') return { state: phase, ready: inAbout() };
+		if (phase !== 'up') return { state: phase };
+
+		const asked = game;
+
+		progress({ state: 'asking' });
+
+		const status = await readiness();
+
+		if (over || phase !== 'up' || game !== asked) return sleepNow({ force, progress });
+
+		const online = onlineIn(status);
+		const joining = Math.max(0, logins.size - online);
+
+		if (!force && online + joining > 0) {
+			const names = (status?.players?.sample ?? []).flatMap(({ name }) => (/^\w{1,16}$/.test(name) ? name : []));
+
+			return { state: 'occupied', online, joining, names };
+		}
+
+		if (!force && status === undefined) return { state: 'unanswered' };
+
+		keepStatus(status);
+		if (online > 0) anyoneCame = true;
+		// Nobody is charged for a wake that was cut short on purpose
+		if (!anyoneCame) wokenFor = undefined;
+
+		const slept = sleep('Told to sleep');
+
+		progress({ state: 'stopping' });
+
+		return slept;
 	};
 
 	const wake = async by => {
 		wokenFor = by.key;
+		wokenByName = by.name;
 		say(`${by.name} (${by.address}) is joining, so the server starts`);
 		await start();
 	};
@@ -590,6 +656,7 @@ export const openDoorman = async ({
 		finished,
 		port: listener.address().port,
 		phase: () => phase,
+		sleep: sleepNow,
 		/** Asked to stop from outside: a running game saves first. */
 		async quit(code) {
 			if (over) return finished;
