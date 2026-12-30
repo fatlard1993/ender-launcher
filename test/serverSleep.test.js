@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 
-import { sleep } from '../src/commands/serve';
+import { sleep, wake } from '../src/commands/serve';
 import { askStatus } from '../src/doorman/ask';
 import { takeOrders } from '../src/doorman/orders';
 import { readRecord, writeRecord } from '../src/doorman/record';
@@ -33,20 +33,22 @@ const serverInstance = (settings = {}) =>
 	instances.create('house', { type: 'server', minecraft: '26.4', loader: { type: 'vanilla' }, ...settings });
 
 /** Runs the command here, answering what it printed. */
-const told = async (flags = {}) => {
+const told = async (flags = {}, command = sleep) => {
 	const lines = [];
 	const { log, warn } = console;
 
 	console.log = console.warn = (...parts) => lines.push(parts.join(' '));
 
 	try {
-		await sleep({ positionals: [], flags: { instance: 'house', ...flags } });
+		await command({ positionals: [], flags: { instance: 'house', ...flags } });
 	} finally {
 		Object.assign(console, { log, warn });
 	}
 
 	return lines.join('\n');
 };
+
+const toldToWake = () => told({}, wake);
 
 const kept = async phase => writeRecord('house', { phase, pid: process.pid, start: await processStart(process.pid) });
 
@@ -56,6 +58,7 @@ describe('with no doorman keeping it', () => {
 		await expect(told({ instance: 'mine' })).rejects.toThrow('mine is a client instance');
 
 		await serverInstance();
+		await expect(toldToWake()).rejects.toThrow('"ender server start house" starts it');
 
 		if (process.platform === 'linux') await expect(told()).rejects.toThrow('house is not running');
 		else if (process.platform === 'win32') await expect(told()).rejects.toThrow('on Windows');
@@ -96,6 +99,12 @@ describe.if(process.platform !== 'win32')('what the doorman answers', () => {
 		await kept('up');
 		stops.push(
 			await takeOrders(ordersPath('house'), {
+				async wake(order) {
+					orders.push('wake');
+					for (const one of progress) order.progress(one);
+
+					return outcome;
+				},
 				async sleep(order) {
 					orders.push(order.force);
 					for (const one of progress) order.progress(one);
@@ -141,6 +150,42 @@ describe.if(process.platform !== 'win32')('what the doorman answers', () => {
 		});
 	}
 
+	test('a wake says how long, then that it is up, and reaches the doorman as one', async () => {
+		const orders = await answering({ state: 'up' }, [
+			{ state: 'stopping' },
+			{ state: 'starting', ready: 'in about 40 seconds' },
+		]);
+		const said = await toldToWake();
+
+		expect(said).toContain('still stopping, and starts again once it has saved');
+		expect(said).toContain('house is starting, ready in about 40 seconds');
+		expect(said).toContain('house is up');
+		expect(orders).toEqual(['wake']);
+	});
+
+	test('a wake of a server already up is no failure', async () => {
+		await answering({ state: 'up' });
+		expect(await toldToWake()).toContain('house is already up');
+	});
+
+	for (const [outcome, line, progress] of [
+		[{ state: 'failed' }, 'house could not start'],
+		[undefined, 'house could not start', [{ state: 'starting', ready: 'in a minute or so' }]],
+		[undefined, 'did not take the order'],
+		[{ state: 'stopped' }, 'so it does not wake'],
+		[{ state: 'closed' }, 'Stop the notice'],
+	]) {
+		test(`a wake answered ${JSON.stringify(outcome)}${progress ? ' after it began' : ''} fails: ${line}`, async () => {
+			await answering(outcome, progress);
+			await expect(toldToWake()).rejects.toThrow(line);
+		});
+	}
+
+	test('a sleep undone by a wake says so', async () => {
+		await answering({ state: 'woken' });
+		await expect(told()).rejects.toThrow('stopped, but was told to wake meanwhile');
+	});
+
 	test('a stop that was not clean is said', async () => {
 		await answering({ state: 'asleep', code: 137 });
 		expect(await told()).toContain('stopped with 137');
@@ -169,7 +214,7 @@ describe.if(process.platform !== 'win32')('what the doorman answers', () => {
 });
 
 test.if(process.platform !== 'win32')(
-	'ender server sleep stops a server another ender started, and refuses while somebody is on',
+	'ender server sleep and wake reach a server another ender started, and sleep refuses while somebody is on',
 	async () => {
 		const { gameDir } = await serverInstance({ sleepAfter: '2h' });
 		const java = join(home, 'java');
@@ -195,8 +240,8 @@ test.if(process.platform !== 'win32')(
 				[process.execPath, '--preload', join(ROOT, 'test/fixtures/standInMojang.js'), join(ROOT, 'index.js'), ...args],
 				{ env: { ...process.env, ENDER_HOME: home }, stdout: 'pipe', stderr: 'pipe' },
 			);
-		const asked = async (...args) => {
-			const child = ender('server', 'sleep', '-i', 'house', ...args);
+		const asked = async what => {
+			const child = ender('server', what, '-i', 'house');
 			const [out, err] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
 
 			return { code: await child.exited, said: out + err };
@@ -217,7 +262,7 @@ test.if(process.platform !== 'win32')(
 			await Bun.sleep(50);
 		}
 
-		const refused = await asked();
+		const refused = await asked('sleep');
 
 		expect(refused.said).toContain('house has 1 player on (Steve), so it stays up');
 		expect(refused.code).toBe(1);
@@ -225,13 +270,19 @@ test.if(process.platform !== 'win32')(
 
 		await writeFile(join(gameDir, 'on'), '[]');
 
-		const slept = await asked();
+		const slept = await asked('sleep');
 
 		expect(slept.said).toContain('house is asleep');
 		expect(slept.code).toBe(0);
 		expect(await Bun.file(join(gameDir, 'saved')).exists()).toBe(true);
 		expect((await readRecord('house')).phase).toBe('asleep');
 		expect((await askStatus(port)).description.extra.at(-1).text).toBe('Sleeping, join to wake it');
+
+		const woken = await asked('wake');
+
+		expect(woken.said).toContain('house is up');
+		expect(woken.code).toBe(0);
+		expect((await askStatus(port)).description).toBe('A stand-in');
 
 		start.kill();
 		await start.exited;

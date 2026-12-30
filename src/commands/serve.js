@@ -1,5 +1,5 @@
 import { openDoorman } from '../doorman';
-import { orderSleep, takeOrders } from '../doorman/orders';
+import { giveOrder, takeOrders } from '../doorman/orders';
 import { readRecord, stateOf, writeRecord } from '../doorman/record';
 import { durationMs } from '../doorman/settings';
 import * as instances from '../instance';
@@ -60,7 +60,7 @@ const attend = async (manifest, properties, options) => {
 	if (process.platform === 'win32') return doorman.finished;
 
 	const stopTaking = await takeOrders(ordersPath(manifest.name), doorman).catch(error =>
-		warn(`"ender server sleep" will not reach ${manifest.name} until its next start: ${error.message}`),
+		warn(`"ender server sleep" and "wake" will not reach ${manifest.name} until its next start: ${error.message}`),
 	);
 
 	return doorman.finished.finally(() => stopTaking?.());
@@ -186,41 +186,67 @@ const AWAKE = {
 	unanswered: name =>
 		`${name} does not answer who is on, so it stays up. --force puts it to sleep anyway, disconnecting anyone there`,
 	starting: (name, { ready }) => `${name} is still starting${ready ? `, ready ${ready}` : ''}; ask again once it is up`,
-	woken: (name, { by }) => `${name} stopped, but ${by} joined meanwhile, so it is starting again`,
+	woken: (name, { by }) =>
+		`${name} stopped, but ${by ? `${by} joined` : 'was told to wake'} meanwhile, so it is starting again`,
 	stopped: name => `${name} is being stopped altogether, so it does not sleep`,
 	closed: name => `${name} is down, with a notice on its port, so there is nothing to put to sleep`,
 };
 
-const sayProgress = (name, { state, already }) => {
-	if (state === 'asking') step(`Asking ${name} who is on`);
-	else step(`${name} is ${already ? 'already ' : ''}stopping, and sleeps once it has saved`);
+/** What kept a server from waking, for each outcome that is not `up`. */
+const NOT_UP = {
+	failed: name => `${name} could not start, and its ender has ended; its log says why`,
+	stopped: name => `${name} is being stopped altogether, so it does not wake`,
+	closed: name => `${name} is down, with a notice on its port. Stop the notice, then "ender server start ${name}"`,
 };
 
-/** Puts a running server to sleep now, as its doorman would after `sleepAfter`, and waits until it is. */
-export const sleep = async ({ positionals, flags }) => {
-	const { manifest } = await targetInstance(flags.instance ?? positionals[0]);
-	const { name } = manifest;
+/**
+ * Gives the ender keeping a server an order, saying each step, and answers its outcome and whether it had to do
+ * anything. `known` are the states an ender too old to take orders still answers by its record.
+ */
+const order = async (name, record, what, { force, known, steps }) => {
+	let acted = false;
 
-	if (manifest.type !== 'server') throw new Error(`${name} is a client instance`);
-
-	const record = await readRecord(name);
-
-	if (!(await holderAlive(record))) throw new Error(await whyItCannotSleep(manifest));
-
-	let slept = false;
-
-	const outcome = await orderSleep(ordersPath(name), {
-		force: flags.force,
+	const outcome = await giveOrder(ordersPath(name), what, {
+		force,
 		progress(progress) {
-			slept ||= progress.state === 'stopping';
-			sayProgress(name, progress);
+			acted ||= progress.state !== 'asking';
+			step(steps[progress.state](progress));
 		},
 	}).catch(error => {
-		if (['asleep', 'starting', 'closed'].includes(record.phase)) return { state: record.phase };
+		if (known.includes(record.phase)) return { state: record.phase };
 
 		throw new Error(
 			`The ender running ${name} takes no orders (${error.code ?? error.message}). If an older ender started it, it will from its next start`,
 		);
+	});
+
+	return { outcome, acted };
+};
+
+/** The server a command names and what its doorman last wrote, `kept` while that doorman runs. */
+const keptServer = async ({ positionals, flags }) => {
+	const { manifest } = await targetInstance(flags.instance ?? positionals[0]);
+
+	if (manifest.type !== 'server') throw new Error(`${manifest.name} is a client instance`);
+
+	const record = await readRecord(manifest.name);
+
+	return { manifest, name: manifest.name, record, kept: await holderAlive(record) };
+};
+
+/** Puts a running server to sleep now, as its doorman would after `sleepAfter`, and waits until it is. */
+export const sleep = async ({ positionals, flags }) => {
+	const { manifest, name, record, kept } = await keptServer({ positionals, flags });
+
+	if (!kept) throw new Error(await whyItCannotSleep(manifest));
+
+	const { outcome, acted } = await order(name, record, 'sleep', {
+		force: flags.force,
+		known: ['asleep', 'starting', 'closed'],
+		steps: {
+			asking: () => `Asking ${name} who is on`,
+			stopping: ({ already }) => `${name} is ${already ? 'already ' : ''}stopping, and sleeps once it has saved`,
+		},
 	});
 
 	if (outcome === undefined) throw new Error(`The ender running ${name} ended before the server was asleep`);
@@ -231,7 +257,47 @@ export const sleep = async ({ positionals, flags }) => {
 
 	if (outcome.state !== 'asleep') throw new Error(AWAKE[outcome.state](name, outcome));
 
-	done(slept ? `${name} is asleep; joining wakes it` : `${name} is already asleep`);
+	done(acted ? `${name} is asleep; joining wakes it` : `${name} is already asleep`);
+
+	return 0;
+};
+
+/** Wakes a sleeping server without joining it, and waits until players can. */
+export const wake = async ({ positionals, flags }) => {
+	const { manifest, name, record, kept } = await keptServer({ positionals, flags });
+
+	if (!kept) {
+		if ((await stateOf(manifest)) !== 'running') {
+			throw new Error(
+				`No ender is keeping ${name}, so there is nothing to wake. "ender server start ${name}" starts it`,
+			);
+		}
+
+		done(`${name} is already up`);
+
+		return 0;
+	}
+
+	const { outcome, acted } = await order(name, record, 'wake', {
+		known: ['up', 'closed'],
+		steps: {
+			stopping: () => `${name} is still stopping, and starts again once it has saved`,
+			starting: ({ ready }) => `${name} is starting, ready ${ready}`,
+		},
+	});
+
+	if (outcome === undefined) {
+		// A failed start ends the ender, which may go before it has answered
+		if (acted) throw new Error(NOT_UP.failed(name));
+
+		throw new Error(
+			`The ender running ${name} did not take the order. If an older ender started it, it will from its next start`,
+		);
+	}
+
+	if (outcome.state !== 'up') throw new Error(NOT_UP[outcome.state](name));
+
+	done(acted ? `${name} is up` : `${name} is already up`);
 
 	return 0;
 };

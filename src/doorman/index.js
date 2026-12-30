@@ -42,6 +42,9 @@ const COLOURS = { asleep: 'gray', starting: 'yellow', stopping: 'gray', closed: 
 /** Every name no one vouched for shares one count of wasted wakes, since the next could always be another. */
 const ANYBODY = '*';
 
+/** A wake nobody joined for: no name to tell of, and none to charge when nobody comes. */
+const BY_HAND = {};
+
 const inWords = ms => {
 	const seconds = Math.ceil(ms / (5 * SECOND)) * 5;
 
@@ -122,6 +125,7 @@ export const openDoorman = async ({
 	let wokenFor;
 	let wokenByName;
 	let sleeping;
+	let starting;
 	let anyoneCame = false;
 	let wakeNext;
 	let over = false;
@@ -282,7 +286,7 @@ export const openDoorman = async ({
 			});
 		});
 
-	const start = async () => {
+	const startGameUp = async () => {
 		startedAt = Date.now();
 		anyoneCame = false;
 		wakeNext = undefined;
@@ -299,10 +303,16 @@ export const openDoorman = async ({
 		} catch (error) {
 			complain(`The server could not be started: ${error.message}`);
 
-			return failed(1);
+			await failed(1);
+
+			return { state: 'failed' };
 		}
 
-		if (over) return game.stop();
+		if (over) {
+			game.stop();
+
+			return { state: 'stopped' };
+		}
 
 		let ready;
 
@@ -311,8 +321,13 @@ export const openDoorman = async ({
 			if (!ready) await pause(times.readyCheck);
 		}
 
-		if (over) return;
-		if (exit) return failed(exit.code);
+		if (over) return { state: 'stopped' };
+
+		if (exit) {
+			await failed(exit.code);
+
+			return { state: 'failed' };
+		}
 
 		record.starts = [...(record.starts ?? []), Date.now() - startedAt].slice(-5);
 		delete record.failedAt;
@@ -327,7 +342,12 @@ export const openDoorman = async ({
 		const up = game;
 
 		later(() => lookIn(up), times.idleCheck);
+
+		return { state: 'up' };
 	};
+
+	/** Starts the game; `starting` is how that ends, for whoever asks while it does. */
+	const start = () => (starting = startGameUp());
 
 	const wasted = () => {
 		if (wokenFor === undefined) return;
@@ -459,8 +479,32 @@ export const openDoorman = async ({
 	const wake = async by => {
 		wokenFor = by.key;
 		wokenByName = by.name;
-		say(`${by.name} (${by.address}) is joining, so the server starts`);
+		say(
+			by === BY_HAND
+				? 'Told to wake, so the server starts'
+				: `${by.name} (${by.address}) is joining, so the server starts`,
+		);
 		await start();
+	};
+
+	/** Wakes the game without a join, and answers how that went once it is `up`; one still stopping starts again after. */
+	const wakeNow = async ({ progress = () => {} } = {}) => {
+		if (over) return { state: 'stopped' };
+		if (phase === 'up' || phase === 'closed') return { state: phase };
+
+		if (phase === 'stopping') {
+			wakeNext ??= BY_HAND;
+			progress({ state: 'stopping' });
+			await sleeping;
+
+			return wakeNow({ progress });
+		}
+
+		if (phase === 'asleep') wake(BY_HAND);
+
+		progress({ state: 'starting', ready: inAbout() });
+
+		return starting;
 	};
 
 	/** How long a name that keeps waking the server and never comes in has still to wait. */
@@ -657,6 +701,7 @@ export const openDoorman = async ({
 		port: listener.address().port,
 		phase: () => phase,
 		sleep: sleepNow,
+		wake: wakeNow,
 		/** Asked to stop from outside: a running game saves first. */
 		async quit(code) {
 			if (over) return finished;

@@ -5,6 +5,7 @@ ender new world --server --minecraft 26.3
 ender server provision       fetch or install the server for its loader
 ender server start           run it in the foreground
 ender server sleep           put a running server to sleep now
+ender server wake            wake a sleeping server without joining it
 ender server notice          hold a stopped server's port and tell players why it is down
 ender server offline         set online-mode=false
 ender server status          version, port, online-mode, what is installed; --state prints one word
@@ -36,6 +37,8 @@ Asleep, the server is in the multiplayer list with its own name, icon and versio
 A player who arrives while the server is stopping is told the same, and the server starts again once it has saved. It is never stopped with anybody on it or logging in.
 
 **Sleeping now.** `ender server sleep` puts a running server to sleep without the wait, for a night nobody is coming back to. It is the same sleep: the game saves and stops, the list says so, and a join wakes it. The command waits until the server is asleep. It works on a server that was started with `sleepAfter` set. With anybody on or joining it changes nothing and says who; `--force` sleeps anyway and disconnects them. If somebody joins while the server is stopping, it starts again for them, and the command says so and fails.
+
+**Waking without joining.** `ender server wake` starts a sleeping server, so it is up before anybody comes, and waits until players can join. One that is still stopping starts again once it has saved. A wake from the command line is never made to wait, and counts against nobody. If nobody joins, the server sleeps again after the usual time.
 
 **Who can wake it.** With the whitelist on, the players on it and the operators. Without one, those and anybody who has joined before. Anybody else is told the server is sleeping, and can join once it is up. On a server nobody has joined yet, anyone can wake it. `ender set wokenBy anyone` lets anyone wake it always. A name that wakes it twice in a row without anybody staying, for as little as 15 seconds, has to wait 10 minutes for the next, then 20, up to 2 hours. Names are not proof on a server with `online-mode=false`: somebody who knows a player's name can wake it with that.
 

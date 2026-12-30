@@ -618,6 +618,59 @@ describe('told to sleep', () => {
 	});
 });
 
+describe('told to wake', () => {
+	test('starts without a join, and answers once players can come in', async () => {
+		const progress = [];
+
+		await asleep({ game: [{}, { ready: 60, sleepAfter: 3_600_000 }], record: { starts: [40_000] } });
+		expect(await doorman.wake({ progress: one => progress.push(one) })).toEqual({ state: 'up' });
+		expect(progress).toEqual([{ state: 'starting', ready: 'in about 40 seconds' }]);
+		expect(games.length).toBe(2);
+		expect(await doorman.wake()).toEqual({ state: 'up' });
+		expect(games.length).toBe(2);
+		expect((await arrive('Steve')).welcome).toBe(true);
+	});
+
+	test('while it stops, starts again once that is done, and whoever told it to sleep hears of it', async () => {
+		await open({ game: { stops: 100, sleepAfter: 3_600_000 } });
+		await phase('up');
+
+		const slept = doorman.sleep();
+
+		await phase('stopping');
+		expect(await doorman.wake()).toEqual({ state: 'up' });
+		expect(await slept).toEqual({ state: 'woken', by: undefined });
+		expect(games.length).toBe(2);
+	});
+
+	test('twice at once starts one game', async () => {
+		await asleep({ game: [{}, { ready: 60, sleepAfter: 3_600_000 }] });
+		expect(await Promise.all([doorman.wake(), doorman.wake()])).toEqual([{ state: 'up' }, { state: 'up' }]);
+		expect(games.length).toBe(2);
+	});
+
+	test('counts against nobody when nobody comes', async () => {
+		await asleep();
+
+		for (const wakes of [2, 3, 4]) {
+			await doorman.wake();
+			expect(games.length).toBe(wakes);
+			await phase('asleep');
+		}
+
+		expect(saved.wasted).toBeUndefined();
+	});
+
+	test('says when the start fails, the port only holds a notice, or it is being stopped', async () => {
+		await asleep({ game: [{}, { fails: 3 }] });
+		expect(await doorman.wake()).toEqual({ state: 'failed' });
+		expect(await doorman.wake()).toEqual({ state: 'stopped' });
+
+		await open({ closed: 'Down for repairs', startGame: undefined });
+		expect(await doorman.wake()).toEqual({ state: 'closed' });
+	});
+});
+
 describe('a start that fails', () => {
 	test('ends the doorman with its status, tells who waited, and is remembered', async () => {
 		await asleep({ game: [{}, { fails: 3, ready: 100 }] });

@@ -3,6 +3,8 @@ import { connect, createServer } from 'node:net';
 
 const LONGEST_ORDER = 1024;
 
+const ORDERS = new Set(['sleep', 'wake']);
+
 /** Hands `heard` each whole line that arrives, parsed; anything that is not one hangs up. */
 const onLines = (socket, heard, longest = Infinity) => {
 	let received = '';
@@ -23,8 +25,8 @@ const onLines = (socket, heard, longest = Infinity) => {
 };
 
 /**
- * Takes orders for a doorman from other processes, over a socket only its owner can open: `{ order: 'sleep', force }`
- * is answered with a line of `progress` for each step and one `outcome`. Whoever holds the server's port calls this, so
+ * Takes orders for a doorman from other processes, over a socket only its owner can open: `{ order, force }`, to
+ * `sleep` or `wake`, is answered with a line of `progress` for each step and one `outcome`. Whoever holds the server's port calls this, so
  * a socket already there was left by one that is gone.
  */
 export const takeOrders = async (path, doorman) => {
@@ -37,9 +39,9 @@ export const takeOrders = async (path, doorman) => {
 		onLines(
 			socket,
 			({ order, force }) => {
-				if (order !== 'sleep') return socket.destroy();
+				if (!ORDERS.has(order)) return socket.destroy();
 
-				doorman.sleep({ force: force === true, progress: progress => tell({ progress }) }).then(
+				doorman[order]({ force: force === true, progress: progress => tell({ progress }) }).then(
 					outcome => {
 						tell({ outcome });
 						socket.end();
@@ -59,13 +61,13 @@ export const takeOrders = async (path, doorman) => {
 	return () => listener.close();
 };
 
-/** Orders the doorman behind `path` to sleep; undefined when it ended without an outcome, a throw when none listens. */
-export const orderSleep = (path, { force = false, progress = () => {} } = {}) =>
+/** Gives the doorman behind `path` an order; undefined when it ended without an outcome, a throw when none listens. */
+export const giveOrder = (path, order, { force = false, progress = () => {} } = {}) =>
 	new Promise((resolve, reject) => {
 		const socket = connect({ path });
 		let outcome;
 
-		socket.on('connect', () => socket.write(`${JSON.stringify({ order: 'sleep', force })}\n`));
+		socket.on('connect', () => socket.write(`${JSON.stringify({ order, force })}\n`));
 		socket.on('error', reject);
 		socket.on('close', () => resolve(outcome));
 		onLines(socket, line => {
