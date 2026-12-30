@@ -54,6 +54,8 @@ export const runningPath = name => join(instanceDir(name), 'running.json');
 
 export const doormanPath = name => join(instanceDir(name), 'doorman.json');
 
+export const ordersPath = name => join(instanceDir(name), 'doorman.sock');
+
 export const playedPath = name => join(instanceDir(name), 'played.json');
 
 export const suggestingPath = name => join(instanceDir(name), 'suggesting.json');

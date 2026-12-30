@@ -1,9 +1,11 @@
 import { openDoorman } from '../doorman';
+import { orderSleep, takeOrders } from '../doorman/orders';
 import { readRecord, stateOf, writeRecord } from '../doorman/record';
 import { durationMs } from '../doorman/settings';
 import * as instances from '../instance';
-import { done, info, step, warn } from '../out';
-import { processStart } from '../running';
+import { done, info, plural, step, warn } from '../out';
+import { ordersPath } from '../paths';
+import { holderAlive, processStart } from '../running';
 import * as server from '../server';
 import { settingsFor, targetInstance } from './context';
 import { updateBeforeStart } from './mods';
@@ -55,7 +57,13 @@ const attend = async (manifest, properties, options) => {
 	process.on('SIGINT', () => doorman.quit(130));
 	process.on('SIGTERM', () => doorman.quit(143));
 
-	return doorman.finished;
+	if (process.platform === 'win32') return doorman.finished;
+
+	const stopTaking = await takeOrders(ordersPath(manifest.name), doorman).catch(error =>
+		warn(`"ender server sleep" will not reach ${manifest.name} until its next start: ${error.message}`),
+	);
+
+	return doorman.finished.finally(() => stopTaking?.());
 };
 
 /** Run a server that sleeps while nobody is on. Every wake is a start like the first: read again, and updated when asked. */
@@ -137,6 +145,93 @@ export const offline = async ({ positionals, flags }) => {
 
 	done(`${manifest.name} now runs with online-mode=false`);
 	info('  Anyone who can reach the port can join under any name. Use a whitelist if that matters.');
+
+	return 0;
+};
+
+/** Why a server no doorman keeps cannot be put to sleep. */
+const whyItCannotSleep = async manifest => {
+	const { name, sleepAfter } = manifest;
+	const why = noDoorman(await server.readProperties(manifest));
+
+	if (why) return `${name} cannot sleep: ${why}`;
+
+	// Only Linux tells a game started without the doorman from no game at all
+	const running = (await stateOf(manifest)) === 'running';
+
+	if (!running && process.platform === 'linux') return `${name} is not running, so there is nothing to put to sleep`;
+
+	const found = `${name} is ${running ? 'running' : 'not running, or is'} without sleeping turned on`;
+
+	if (sleepAfter) return `${found}: sleepAfter is ${sleepAfter}, and takes hold the next time the server starts`;
+
+	return `${found}. "ender set sleepAfter on --instance ${name}" turns it on for its next start`;
+};
+
+const whoIsOn = ({ online, joining, names }) => {
+	const listed = names.slice(0, online);
+	const unnamed = online - listed.length;
+	const who = listed.length > 0 && unnamed > 0 ? [...listed, `${unnamed} more`] : listed;
+
+	return [
+		...(online > 0 ? [`${plural(online, 'player')} on${who.length > 0 ? ` (${who.join(', ')})` : ''}`] : []),
+		...(joining > 0 ? [`${joining} joining`] : []),
+	].join(' and ');
+};
+
+/** What kept a server from sleeping, for each outcome that is not `asleep`. */
+const AWAKE = {
+	occupied: (name, outcome) =>
+		`${name} has ${whoIsOn(outcome)}, so it stays up. --force puts it to sleep anyway, disconnecting them`,
+	unanswered: name =>
+		`${name} does not answer who is on, so it stays up. --force puts it to sleep anyway, disconnecting anyone there`,
+	starting: (name, { ready }) => `${name} is still starting${ready ? `, ready ${ready}` : ''}; ask again once it is up`,
+	woken: (name, { by }) => `${name} stopped, but ${by} joined meanwhile, so it is starting again`,
+	stopped: name => `${name} is being stopped altogether, so it does not sleep`,
+	closed: name => `${name} is down, with a notice on its port, so there is nothing to put to sleep`,
+};
+
+const sayProgress = (name, { state, already }) => {
+	if (state === 'asking') step(`Asking ${name} who is on`);
+	else step(`${name} is ${already ? 'already ' : ''}stopping, and sleeps once it has saved`);
+};
+
+/** Puts a running server to sleep now, as its doorman would after `sleepAfter`, and waits until it is. */
+export const sleep = async ({ positionals, flags }) => {
+	const { manifest } = await targetInstance(flags.instance ?? positionals[0]);
+	const { name } = manifest;
+
+	if (manifest.type !== 'server') throw new Error(`${name} is a client instance`);
+
+	const record = await readRecord(name);
+
+	if (!(await holderAlive(record))) throw new Error(await whyItCannotSleep(manifest));
+
+	let slept = false;
+
+	const outcome = await orderSleep(ordersPath(name), {
+		force: flags.force,
+		progress(progress) {
+			slept ||= progress.state === 'stopping';
+			sayProgress(name, progress);
+		},
+	}).catch(error => {
+		if (['asleep', 'starting', 'closed'].includes(record.phase)) return { state: record.phase };
+
+		throw new Error(
+			`The ender running ${name} takes no orders (${error.code ?? error.message}). If an older ender started it, it will from its next start`,
+		);
+	});
+
+	if (outcome === undefined) throw new Error(`The ender running ${name} ended before the server was asleep`);
+
+	if (outcome.code !== undefined) {
+		warn(`${name} stopped with ${outcome.code}, not cleanly, so its last save may be short; its log says why`);
+	}
+
+	if (outcome.state !== 'asleep') throw new Error(AWAKE[outcome.state](name, outcome));
+
+	done(slept ? `${name} is asleep; joining wakes it` : `${name} is already asleep`);
 
 	return 0;
 };

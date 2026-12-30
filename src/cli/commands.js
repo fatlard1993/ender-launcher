@@ -429,7 +429,7 @@ export const commands = {
 	},
 	server: {
 		summary: 'Server instance management',
-		usage: 'ender server <provision|start|notice|offline|status>',
+		usage: 'ender server <provision|start|sleep|notice|offline|status>',
 		flags: instanceFlag,
 		subcommands: {
 			provision: { summary: 'Fetch or install the server for its loader', run: serveCommands.provision },
@@ -447,6 +447,14 @@ export const commands = {
 					},
 				},
 				run: serveCommands.start,
+			},
+			sleep: {
+				summary: 'Put a running server to sleep now, rather than once it has been empty for sleepAfter',
+				flags: {
+					...instanceFlag,
+					force: { type: 'boolean', description: 'Sleep even with players on or joining, disconnecting them' },
+				},
+				run: serveCommands.sleep,
 			},
 			notice: {
 				summary: 'Hold the port of a server that is down, telling players why',
