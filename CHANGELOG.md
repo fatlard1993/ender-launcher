@@ -2,6 +2,17 @@
 
 Each release's notes, newest first. A release is published with its section here as its notes.
 
+## 0.5.7
+
+### Servers
+
+- `ender server sleep` puts a running server to sleep now rather than once it has been empty for a while. It refuses while anyone is on or joining, unless given `--force`. The server has to have been started with sleep set.
+- `ender server wake` starts a sleeping server without anyone joining, and waits until players can come in. A server still going to sleep starts again once it has saved.
+
+### Following a pack
+
+- An ender pack kept in a gist is read with the sign-in the `gh` command holds, as mods already are. Several launches from one household no longer run out of the sixty reads an hour GitHub allows an address without one.
+
 ## 0.5.6
 
 ### Servers
