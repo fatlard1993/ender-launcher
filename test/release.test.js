@@ -9,7 +9,7 @@ import { chocolateyPackage } from '../scripts/chocolatey';
 import { ARCHES, desktopFiles, nfpmConfig } from '../scripts/nfpm';
 import { aurPackage } from '../scripts/pkgbuild';
 import { scoopManifest } from '../scripts/scoop';
-import { IDENTITY, wingetManifests } from '../scripts/winget';
+import { IDENTITY, PRIVACY_POLICY, wingetManifests } from '../scripts/winget';
 
 /** A file of this repository as written, whatever line endings git checked it out with: CRLF on Windows. */
 const textOf = async path => (await Bun.file(path).text()).replaceAll('\r\n', '\n');
@@ -171,6 +171,13 @@ describe('the winget manifests', () => {
 		expect(iss).toContain(`AppPublisher=${IDENTITY.publisher}\n`);
 		expect(iss).toContain('PrivilegesRequired=lowest');
 		expect(installer.AppsAndFeaturesEntries).toEqual([{ ProductCode: IDENTITY.productCode }]);
+	});
+
+	test('link the privacy policy this repository keeps, as winget asks of a program that handles sign-ins', async () => {
+		const locale = read(wingetManifests('0.2.0', withSetup))['fatlard1993.Ender.locale.en-US.yaml'];
+
+		expect(locale.PrivacyUrl).toBe(`https://github.com/fatlard1993/ender-launcher/blob/main/${PRIVACY_POLICY}`);
+		expect(await textOf(PRIVACY_POLICY)).toStartWith('# Privacy\n');
 	});
 
 	test('are the ones the release keeps up to date, under the same identifier', async () => {

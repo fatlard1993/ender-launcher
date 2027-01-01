@@ -2,7 +2,11 @@ import { join } from 'node:path';
 
 import { sumsOf } from './formula';
 
-const RELEASES = 'https://github.com/fatlard1993/ender-launcher/releases/download';
+const REPOSITORY = 'https://github.com/fatlard1993/ender-launcher';
+
+const RELEASES = `${REPOSITORY}/releases/download`;
+
+export const PRIVACY_POLICY = 'docs/privacy.md';
 
 /** As installer/ender.iss names it: winget matches what it installed to what Windows lists by these. */
 export const IDENTITY = {
@@ -56,6 +60,7 @@ export const wingetManifests = (version, sums) => {
 			PackageLocale: 'en-US',
 			Publisher: IDENTITY.publisher,
 			PublisherUrl: 'https://github.com/fatlard1993',
+			PrivacyUrl: `${REPOSITORY}/blob/main/${PRIVACY_POLICY}`,
 			PackageName: IDENTITY.name,
 			PackageUrl: 'https://github.com/fatlard1993/ender-launcher',
 			License: 'MIT',

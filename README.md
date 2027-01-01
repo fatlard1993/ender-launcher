@@ -98,6 +98,7 @@ ender launch
 - [Servers](docs/servers.md): running a server instance for each loader.
 - [What ender runs on](docs/runs-on.md): systems, loaders, Java, older Minecraft versions, and caches.
 - [Compared with other launchers](docs/compared.md): ender beside Prism, the Modrinth App and the CurseForge app.
+- [Privacy](docs/privacy.md): what ender keeps on your computer, what it sends and to whom, and how to remove it.
 - [Stability](docs/stability.md): what stays the same from 1.0 on. ender is 0.x for now, so a release can still change commands or file formats, and its notes say which.
 - [Changes](CHANGELOG.md): each release's notes.
 
